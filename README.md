@@ -133,7 +133,7 @@ npm test
 npm run test:repository
 ```
 
-Das öffentliche Repository enthält die Desktop-App und ihre API-Anbindung. Der Cloudflare-Server, seine Deployment-Konfiguration, Betreiber-Skripte und Backend-Tests werden separat und privat verwaltet und sind über `.gitignore` ausgeschlossen. Sie sind für lokale App-Tests oder einen App-Build nicht erforderlich.
+Der [Cloudflare Worker für die Selbstbeurteilung](cloudflare/README.md) ist mit Umfrage, D1-Migrationen, lokaler Beispielkonfiguration und Integrationstest öffentlich. Die produktive Konfiguration, Betreiber-Skripte und Zugangsdaten bleiben privat. Die Desktop-App lässt sich unabhängig vom Worker bauen und testen.
 
 Zugangsdaten nur lokal importieren oder über die vorgesehenen Umgebungsvariablen bereitstellen. `.env`-Dateien, `.repetierer`-Exporte, Schlüssel, Benutzerprofile, Datenbanken und Builds gehören nicht in Git. Die enthaltene Excel-Vorlage verwendet ausschliesslich nummerierte Platzhalter.
 

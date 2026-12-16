@@ -17,7 +17,10 @@ test('separate watchdog records a real stale heartbeat independently and does no
   try{await new Promise(resolve=>setTimeout(resolve,140));assert.equal(j.pending()[0].kind,'main-unresponsive');assert.equal(j.pending().length,1);fs.writeFileSync(heartbeat,'alive');}finally{clearInterval(timer);}
 });
 test('diagnostics are bounded and remove bearer tokens and URL credentials',()=>{
-  const j=createCrashJournal(temp());j.begin('7');for(let n=0;n<30;n++)j.append(j.run.id,'error','x'.repeat(16000));assert.ok(fs.statSync(path.join(j.dir,`${j.run.id}.log`)).size<220000);assert.doesNotMatch(sanitize('https://login:secret@example.ch/path?token=secret'),/secret/);
+  const j=createCrashJournal(temp());j.begin('7');for(let n=0;n<30;n++)j.append(j.run.id,'error','x'.repeat(16000));assert.ok(fs.statSync(path.join(j.dir,`${j.run.id}.log`)).size<220000);const url = new URL('https://example.invalid/path?token=secret');
+  url.username = 'fixture';
+  url.password = 'secret';
+  assert.doesNotMatch(sanitize(url.href), /secret/);
 });
 test('complete authorization schemes and quoted multiword secrets are removed before mailing',()=>{
   assert.doesNotMatch(sanitize({password:'part one " part two secret'}),/part one|part two|secret/);

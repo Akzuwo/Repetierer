@@ -138,8 +138,30 @@ importer-samples/
 # Local template authoring and original preservation
 .joker-date-work/
 
-# Private Cloudflare backend, infrastructure and operator tooling (local only)
-/cloudflare/
+# Only these Worker sources, migrations, public assets and local test are public.
+/cloudflare/**
+!/cloudflare/src/
+!/cloudflare/src/worker.js
+!/cloudflare/src/sluz.js
+!/cloudflare/src/mail.js
+!/cloudflare/web/
+!/cloudflare/web/index.html
+!/cloudflare/web/survey.js
+!/cloudflare/web/survey.css
+!/cloudflare/assets/
+!/cloudflare/assets/fonts/
+!/cloudflare/assets/fonts/Geist-Variable.woff2
+!/cloudflare/assets/fonts/Geist-OFL.txt
+!/cloudflare/migrations/
+!/cloudflare/migrations/0001_assessment.sql
+!/cloudflare/migrations/0002_mail.sql
+!/cloudflare/migrations/0003_invitations.sql
+!/cloudflare/test/
+!/cloudflare/test/invitations.cjs
+!/cloudflare/wrangler.example.jsonc
+!/cloudflare/README.md
+
+# Private Cloudflare deployment configuration and operator tooling
 /issue-handler/
 /scripts/cloudflare-*
 /test/cloudflareE2E.test.js

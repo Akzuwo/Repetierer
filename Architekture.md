@@ -109,7 +109,7 @@ Alte Builds werden nie gelöscht. Installer und Veröffentlichung erfolgen aussc
 
 ## Öffentlicher Repository-Umfang
 
-Versioniert werden App, appseitiger API-Client, Dokumentation und lokale App-Prüfungen. `cloudflare/`, `scripts/cloudflare-*`, `test/cloudflareE2E.test.js` und die Deployment-Anleitung bleiben lokal und stehen in `.gitignore`. Die Cloudflare-npm-Aliase wurden aus dem öffentlichen Paket entfernt; ihre bisherige Belegung bleibt lokal unter `.cloudflare-private/` erhalten. Der Server wird unabhängig verwaltet. `npm run test:repository` prüft den Git-Index; `.gitleaks.toml` ergänzt einen vollständigen Secret-Scan um die Anwendungs- und SMTP-Tokenformate.
+Der Umfrage-Worker, die Weboberfläche, die D1-Migrationen, ein lokaler Integrationstest und die Beispielkonfiguration unter `cloudflare/` sind öffentlich. Produktive Konfiguration, Datenbanken, Betreiberskripte und private Tests bleiben lokal. `npm run test:repository` prüft die Dateinamen und Blob-Inhalte des tatsächlichen Git-Index. Die Veröffentlichung des Quellcodes aktualisiert den laufenden Worker nicht.
 
 
 ## Version und Buildidentität

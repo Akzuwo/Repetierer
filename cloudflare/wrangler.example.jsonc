@@ -1,0 +1,17 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "repetierer-assessment",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-10-13",
+  "workers_dev": false,
+  "preview_urls": false,
+  "rules": [{"type":"Text","globs":["**/*.html","**/*.css","**/survey.js"],"fallthrough":true}],
+  "assets": {"directory":"./assets","binding":"ASSETS","run_worker_first":true},
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "repetierer-assessment",
+    "database_id": "00000000-0000-0000-0000-000000000000",
+    "migrations_dir": "migrations"
+  }],
+  "triggers": {"crons":["0 3 * * *"]}
+}

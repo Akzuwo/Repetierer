@@ -24,7 +24,7 @@ Gemeinsame Bewegung in `uiMotion.js`, wiederholbare Scrollbewegung in `scrollEff
 
 ## Prüfung
 
-- Logik: `node --test --test-concurrency=1` mit den betroffenen `test/*.test.js`. `npm test` prüft den gesamten öffentlichen Appbereich. Die privaten Cloudflare-Backendtests sind nicht Teil des Git-Index.
+- Logik: `node --test --test-concurrency=1` mit den betroffenen `test/*.test.js`. `npm test` prüft den gesamten öffentlichen Appbereich. Den öffentlichen Worker mit `node --test cloudflare/test/invitations.cjs` lokal prüfen. Weitere Betreibertests bleiben privat.
 - Hausaufgaben und Klasseneinstellungen: `npm run test:homework`. Regeln bleiben ausschliesslich im App-Profil; bestehende Notengewichte und Daten beim Deaktivieren erhalten.
 - Meldungen: `npm run test:notifications`.
 - Mitmachnoten: `npm run test:assessment`; laufende Session beim Schliessen: `npm run test:session-close`.
@@ -39,4 +39,4 @@ Keine unbegrenzte Screenshot-Polierschleife: Änderungen sammeln, Desktopzustän
 
 Bei Änderungen an Verhalten, Modulen, Tests oder Design diese Dateien aktualisieren. `DESIGN.md` ist die aktuelle Gestaltung, `Architekture.md` die technische Übersicht. Die äusseren Dateien im Workspace verweisen auf diese Projektdateien. Originale Designreferenzen und alte Brandassets unter `design-reference/` erhalten; sie sind keine aktuellere Produktspezifikation.
 
-Cloudflare-Servercode, Deployment-Konfiguration und Betreiber-Skripte sowie lokale Zugangsdaten bleiben unversioniert. Vor einem Push `npm run test:repository` und einen Secret-Scan des tatsächlichen Index/Snapshots ausführen. Eine Ignore-Regel allein entfernt keine bereits versionierten Dateien.
+Der Quellcode des Umfrage-Workers unter `cloudflare/` ist öffentlich. Produktive Deployment-Konfiguration, Betreiber-Skripte, lokale Zugangsdaten und Datenbanken bleiben unversioniert. Vor einem Push `npm run test:repository` und einen Secret-Scan des tatsächlichen Index/Snapshots ausführen. Eine Ignore-Regel allein entfernt keine bereits versionierten Dateien.
