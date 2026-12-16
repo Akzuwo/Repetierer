@@ -44,13 +44,14 @@
       "diverse kleine UX Verbesserungen"
     ]
   },
-  "7.1.1": {
+  "7.1.2": {
     "title": "Mündliche Mitarbeit, Hausaufgaben, Schülerakten und Dialoge",
     "changes": [
       "Das Vorführen von Hausaufgaben gilt immer als freiwillig.",
       "Die mündliche Mitarbeit nutzt die Klassenauswahl des Sessionstarts. Das Plus unten rechts öffnet den Dialog zum Erstellen einer Runde.",
       "E-Mail-Adressen lassen sich in der Schülerakte über einen eigenen Dialog bearbeiten.",
-      "Beim Beenden einer Session und Schliessen der App sind beide Schaltflächen gleich gross. Die Beenden-Aktion ist kräftig rot mit weisser Schrift und leuchtet beim Überfahren mit der Maus."
+      "Beim Beenden einer Session und Schliessen der App sind beide Schaltflächen gleich gross. Die Beenden-Aktion ist kräftig rot mit weisser Schrift und leuchtet beim Überfahren mit der Maus.",
+      "diverse kleine UI/UX Verbesserungen"
     ]
   }
 
