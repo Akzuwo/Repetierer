@@ -3,6 +3,7 @@ const { AssessmentApiClient } = require('./assessmentApiClient.js');
 const { protectTeacherToken, revealTeacherToken } = require('./teacherCredentials.js');
 const { getSharedAssessmentStore, hashPath } = require('./assessmentStore.js');
 const {publicStudent,publicRound}=require('./studentContact');
+const {personalInvitations, deliverInvitations} = require('./personalInvitations');
 const {validateDeadline} = require('./deadlinePolicy');
 const {createAutoSync} = require('./autoSync');
 let previousAutoSync;
@@ -85,6 +86,7 @@ function registerAssessmentHandlers({ getProgram, getPaths }) {
 		const context = getContext(getProgram, args);
 		return presentClass(store.getClassContext(context.filePath, context.className, context.students));
 	});
+	register('assessment:points', async (_event, args) => classParticipation(getContext(getProgram, args), paths));
 	register('assessment:create-round', async (event, args) => {
 		const context = getContext(getProgram, args);
 		validateDeadline(args.deadline);
@@ -103,6 +105,48 @@ function registerAssessmentHandlers({ getProgram, getPaths }) {
   await clipboard.writeText(view.invitation.url);
   return {copied:true};
  });
+	for (const action of ['personal-links','copy-personal-links','send-invitations']) {
+		register('assessment:' + action, async (_event, args) => {
+			const context = getContext(getProgram, args);
+			return locked(context, args.roundId, async () => {
+				const config = await requireAssessmentConfig(paths);
+				const client = createAssessmentApiClient(config);
+				const getBatch = () => {
+					const current = getContext(getProgram, args);
+					if (current.filePath !== context.filePath) throw contextError('Die geöffnete Datei hat gewechselt.');
+					const record = store.getRound(current.filePath, current.className, current.students, args.roundId);
+					const formUrl = record.round.cloudFormUrl || client.getFormUrl();
+					if (![config.formUrl, config.fallbackApiUrl?.replace(/api$/, '')].filter(Boolean).includes(formUrl)) {
+						throw contextError('Bitte die Runde zuerst mit dem aktuellen Server synchronisieren.');
+					}
+					return {round:record.round, batch:personalInvitations({...record, config, formUrl})};
+				};
+				const {round,batch} = getBatch();
+				if (action !== 'personal-links' && batch.view.revision !== args.revision) {
+					throw contextError('Die Empfängerliste hat sich geändert. Bitte die persönlichen Links erneut öffnen.');
+				}
+				if (action === 'copy-personal-links') {
+					clipboard.writeText(JSON.stringify(batch.document, null, 2));
+					return {copied:true};
+				}
+				round.invitationStudents = {...round.invitationStudents, ...batch.mapping};
+				store.save();
+				await client.registerInvitations(round.externalRoundId, Object.keys(batch.mapping));
+				if (getBatch().batch.view.revision !== batch.view.revision) throw contextError('Die Empfängerliste hat sich geändert.');
+				if (action === 'personal-links') return batch.view;
+				const mailer = await requireMailer(paths);
+				const result = await deliverInvitations({
+					batch, round, mailer, save:() => store.save(),
+					stillCurrent:() => {
+						const current = getBatch();
+						return current.round === round && current.batch.view.rows.length === batch.view.rows.length &&
+							current.batch.view.rows.every((row,i) => row.id === batch.view.rows[i].id && row.email === batch.view.rows[i].email && row.name === batch.view.rows[i].name);
+					}
+				});
+				return {result, view:getBatch().batch.view};
+			});
+		});
+	}
 	register('assessment:sync-responses', async (event, args) => {
 		const context = getContext(getProgram, args);
 		return locked(context,args.roundId,()=>syncRound(context,args.roundId));
@@ -287,6 +331,11 @@ function presentClass(classRecord) {
 	};
 }
 
+function classParticipation(context, paths) {
+	const {sessions} = require('../teachingSessions').createTeachingSessionStore(paths.teachingSessionsPath).readData();
+	return require('../studentDossiers').participationForClass(context.filePath, context.className, context.students, sessions);
+}
+
 async function presentRound(context, store, roundId, paths) {
 	const { classRecord, round } = store.getRound(context.filePath, context.className, context.students, roundId);
 	let invitation = null;
@@ -312,7 +361,7 @@ async function presentRound(context, store, roundId, paths) {
 		invitation,
 		invitationError,
 		assessmentConfigured,
-        participation: require('../studentDossiers').participationForClass(context.filePath, context.className, context.students, require('../teachingSessions').createTeachingSessionStore(paths.teachingSessionsPath).readData().sessions),
+		participation: classParticipation(context, paths),
 		deliveryValidation: validateRoundForDelivery(classRecord, round)
 	};
 }

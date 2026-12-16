@@ -1,4 +1,4 @@
-const { isValidEmail } = require('./matching.js');
+const { isSluzEmail } = require('./matching.js');
 
 function validateRoundForDelivery(classRecord, round) {
 	const incomplete = [];
@@ -7,7 +7,7 @@ function validateRoundForDelivery(classRecord, round) {
 		const reasons = [];
 		if (!assessment || !assessment.studentAnswers) reasons.push('Selbstbeurteilung fehlt');
 		if (!assessment || !assessment.teacherAnswers) reasons.push('Lehrerbeurteilung fehlt');
-		if (!assessment || !isValidEmail(assessment.studentEmail)) reasons.push('E-Mail ungültig');
+		if (!assessment || !isSluzEmail(student.email ?? assessment.studentEmail)) reasons.push('SLUZ-Adresse fehlt oder ist ungültig');
 		if (reasons.length) incomplete.push({ studentId: student.id, name: student.name, reasons });
 	}
 	return { valid: incomplete.length === 0, incomplete };
@@ -31,7 +31,10 @@ async function deliverRound({ classRecord, round, mode = 'pending', buildMessage
 		const assessment = round.assessments[student.id];
 		const sending=await updateStatus(student.id, 'sending', { incrementAttempt: true });
 		try {
-			const message=buildMessage(student, assessment);
+			// The dossier address may have been corrected after submission.
+			const studentEmail = student.email ?? assessment.studentEmail;
+			if (!isSluzEmail(studentEmail)) throw new Error('SLUZ-Adresse fehlt oder ist ungültig.');
+			const message = buildMessage(student, {...assessment, studentEmail});
 			if(sending?.mailDeliveryId||assessment.mailDeliveryId)message.idempotencyKey=sending?.mailDeliveryId||assessment.mailDeliveryId;
 			await send(message);
 			await updateStatus(student.id, 'sent', {});

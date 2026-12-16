@@ -9,7 +9,7 @@ function data() {
 	const base = email => ({ studentEmail: email, studentAnswers: { c: 4 }, teacherAnswers: { c: 3 }, studentAdditionalQuality: '<b>Fachwissen</b>', studentComment: '<script>', teacherComment: '& gut', mailStatus: 'not_sent' });
 	return {
 		classRecord: { students },
-		round: { id: 'r', title: 'HS 2026', criteria: [{ id: 'c', label: 'Qualität' }], assessments: { a: base('anna@example.ch'), b: base('max@example.ch') } }
+		round: { id: 'r', title: 'HS 2026', criteria: [{ id: 'c', label: 'Qualität' }], assessments: { a: base('anna@sluz.ch'), b: base('max@sluz.ch') } }
 	};
 }
 
@@ -57,9 +57,9 @@ test('SMTP-Adapter übergibt Brevo-Konfiguration und Nachrichten an Nodemailer',
 	const fakeNodemailer = { createTransport(options) { transportOptions = options; return { verify: async () => true, sendMail: async message => { sentMessage = message; return { accepted: [message.to] }; } }; } };
 	const mailer = createSmtpMailer({ host: 'smtp-relay.brevo.com', port: 587, secure: false, user: 'u', password: 'p' }, fakeNodemailer);
 	assert.equal(await mailer.verify(), true);
-	await mailer.send({ to: 'anna@example.ch' });
+	await mailer.send({ to: 'anna@sluz.ch' });
 	assert.equal(transportOptions.auth.pass, 'p');
-	assert.equal(sentMessage.to, 'anna@example.ch');
+	assert.equal(sentMessage.to, 'anna@sluz.ch');
 });
 
 test('Resultatmails use only the fixed sender, even with an old Gmail configuration', async () => {
@@ -74,7 +74,7 @@ test('Resultatmails use only the fixed sender, even with an old Gmail configurat
 	// Compose a real MIME message and SMTP envelope without contacting a server.
 	const result = await require('nodemailer').createTransport({streamTransport:true,buffer:true,newline:'unix'}).sendMail(message);
 	assert.equal(result.envelope.from, 'no-reply@akzuwo.ch');
-	assert.deepEqual(result.envelope.to, ['anna@example.ch']);
+	assert.deepEqual(result.envelope.to, ['anna@sluz.ch']);
 	assert.match(result.message.toString(), /<no-reply@akzuwo\.ch>/);
 	assert.doesNotMatch(result.message.toString(), /timowigger8@gmail\.com|Alter Lehrername/);
 });
@@ -85,4 +85,21 @@ test('invitation exposes the exact standalone round URL',()=>{
  const invitation=require('../src/assessment/mailTemplates').buildInvitation({title:'Fixture',deadline:null},url);
  assert.equal(invitation.url,url);assert.equal(new URL(invitation.url).searchParams.get('round'),'fixture');
  assert.equal(invitation.url.includes('\n'),false);
+});
+
+test('Versand beachtet die korrigierte Adresse und verweigert private Adressen auch beim Retry', async () => {
+	const {classRecord,round} = data();
+	classRecord.students[0].email = 'korrigiert@sluz.ch';
+	round.assessments.a.studentEmail = 'legacy@example.invalid';
+	round.assessments.b.mailStatus = 'sent';
+	const sent = [];
+	const options = {classRecord,round,buildMessage:(student,assessment)=>buildResultMessage({student,assessment,round}),
+		send:async message=>sent.push(message.to),updateStatus:async()=>{}};
+	await deliverRound(options);
+	assert.deepEqual(sent,['korrigiert@sluz.ch']);
+	assert.equal(round.assessments.a.studentEmail,'legacy@example.invalid');
+	round.assessments.a.mailStatus = 'failed';
+	classRecord.students[0].email = 'a@example.invalid';
+	assert.equal((await deliverRound({...options,mode:'failed_only'})).failed,1);
+	assert.deepEqual(sent,['korrigiert@sluz.ch']);
 });

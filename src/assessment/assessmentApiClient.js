@@ -1,4 +1,4 @@
-const { isValidEmail } = require('./matching.js');
+const { isSluzEmail } = require('./matching.js');
 const {deadlineEndZurich} = require('./deadlinePolicy');
 
 const RESPONSE_FIELDS = Object.freeze({
@@ -49,6 +49,12 @@ class AssessmentApiClient {
 			deadline: round.deadline ? deadlineEndZurich(round.deadline) : null,
 			maxResponses
 		});
+	}
+
+
+	async registerInvitations(id, hashes) {
+		const result = await this.request('PUT', 'rounds/' + id + '/invitations', {hashes});
+		if (result.registered !== hashes.length) throw schemaError('Die persönlichen Links wurden nicht bestätigt.');
 	}
 
 	async closeRound(id) { return this.request('POST', `rounds/${id}/close`); }
@@ -135,6 +141,7 @@ class AssessmentApiClient {
 			const code=body?.error==='mail_daily_limit'?'MAIL_DAILY_LIMIT':body?.error==='mail_provider_rejected'?'MAIL_PROVIDER_REJECTED':'MAIL_CLOUD_ERROR';
 			throw apiError(messages[body?.error]||'Cloudversand fehlgeschlagen.',code);
 		}
+		if (response.status === 404 && body?.error === 'not_found' && resource.endsWith('/invitations')) throw apiError('Der Server unterstützt persönliche Links noch nicht. Bitte den Umfrage-Worker aktualisieren.', 'ASSESSMENT_API_UPDATE_REQUIRED');
 		if (response.status === 404 && body?.error === 'not_found' && resource.endsWith('/reopen')) throw apiError('Die Online-Umfrage unterstützt das Wiederöffnen noch nicht. Die Runde bleibt geschlossen; gespeicherte Antworten bleiben erhalten.', 'ASSESSMENT_API_UPDATE_REQUIRED');
 		if (response.status === 404) throw apiError('Die Online-Runde wurde nicht gefunden oder bereits gelöscht.', 'ASSESSMENT_ROUND_NOT_FOUND');
 		if (response.status >= 500) throw apiError('Die Beurteilungs-API ist vorübergehend nicht verfügbar.', 'ASSESSMENT_API_UNAVAILABLE');
@@ -163,7 +170,10 @@ function validateResponse(raw, externalRoundId, criteria) {
 	const name = String(raw[RESPONSE_FIELDS.name] || '').trim();
 	if (!name || name.length > 200) throw schemaError('Name fehlt oder ist ungültig.');
 	const email = String(raw[RESPONSE_FIELDS.email] || '').trim();
-	if (!isValidEmail(email)) throw schemaError('E-Mail-Adresse fehlt oder ist ungültig.');
+	if (!isSluzEmail(email)) throw schemaError('E-Mail-Adresse fehlt oder ist ungültig.');
+	if (raw.invitationHash !== undefined && (typeof raw.invitationHash !== 'string' || !/^[a-f0-9]{64}$/.test(raw.invitationHash))) {
+		throw schemaError('Ungültige persönliche Zuordnung.');
+	}
 	const sourceAnswers = raw[RESPONSE_FIELDS.answers];
 	if (!sourceAnswers || typeof sourceAnswers !== 'object' || Array.isArray(sourceAnswers)) throw schemaError('Bewertungswerte fehlen.');
 	const answers = {};
@@ -176,7 +186,7 @@ function validateResponse(raw, externalRoundId, criteria) {
 	if (additionalQuality !== undefined && additionalQuality !== null && typeof additionalQuality !== 'string') throw schemaError('Zusätzliche Qualität ist ungültig.');
 	const comment = raw[RESPONSE_FIELDS.comment];
 	if (comment !== undefined && comment !== null && typeof comment !== 'string') throw schemaError('Kommentar ist ungültig.');
-	return { externalResponseId, timestamp, externalRoundId, name, email, answers, additionalQuality: String(additionalQuality || '').trim(), comment: String(comment || '').trim() };
+	return { ...(raw.invitationHash ? {invitationHash:raw.invitationHash} : {}), externalResponseId, timestamp, externalRoundId, name, email, answers, additionalQuality: String(additionalQuality || '').trim(), comment: String(comment || '').trim() };
 }
 
 function safeResponseId(raw) {
@@ -189,6 +199,8 @@ function publicApiMessage(body) {
 	if (code === 'invalid_deadline') return 'Die Abgabefrist muss in der Zukunft und innerhalb der nächsten 90 Tage liegen.';
 	if (code === 'invalid_input') return 'Die Angaben zur Umfragerunde sind ungültig. Bitte Titel, Abgabefrist (höchstens 90 Tage) und Klassengrösse prüfen.';
 	if (code === 'round_limit') return 'Für diesen Zugang bestehen bereits 200 Umfragerunden. Bitte nicht mehr benötigte Runden entfernen.';
+	if (code === 'round_closed') return 'Die Runde ist geschlossen oder die Frist ist abgelaufen.';
+	if (['invalid_invitations','invitation_conflict'].includes(code)) return 'Die Klassenliste passt nicht mehr zur Runde. Bitte eine neue Runde erstellen.';
 	if (code === 'round_conflict') return 'Die Online-Runde besitzt andere Angaben. Bitte die bestehende Runde öffnen und synchronisieren.';
 	return 'Die Beurteilungs-API hat die Anfrage abgelehnt.';
 }

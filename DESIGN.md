@@ -40,6 +40,14 @@ Das Vorführen von Hausaufgaben ist immer freiwillig. Die Auswahlseite zeigt anw
 
 Im Mitarbeit-Dialog stehen fette Zahlen ohne Kreise. Auswahl reagiert direkt mit Gewicht, kleinem Impuls und dezentem Glow. Eine Aktivierung speichert genau einen Eintrag, auch bei Doppelklick. Der Auswerten-Button besitzt keine zusätzliche Hülle.
 
+Die Schülerbuttons unter «Mitarbeit» zeigen die Anzahl der Einträge und die erfassten Punktwerte der laufenden Session. Die beiden Pfeile neben «Auswertung» nehmen die letzte Mitarbeit zurück oder stellen sie wieder her. Sie sind nur verfügbar, wenn die entsprechende Aktion eine Mitarbeit ist.
+
+## Protokoll und Backup
+
+«Protokoll → Backup anzeigen» zeigt die letzten 100 Einträge mit den neuesten zuerst. Noten, Joker, Hausaufgabennoten und mündliche Mitarbeit mit Punktzahl sind unterscheidbar. Ein Rechtsklick auf einen Eintrag öffnet «Zu diesem Stand zurückspringen». Bei Mitarbeit ist zusätzlich «Diese Punkte rückgängig machen» für die einzelne Bewertung verfügbar. Klick, Eingabe, Leertaste, Menütaste und Umschalt+F10 öffnen dasselbe Menü. Pfeiltasten wechseln die Aktion. Escape oder ein Klick ausserhalb schliesst das Menü.
+
+Der gemeinsame Fragedialog nennt den gewählten Eintrag und die Auswirkungen auf Excel und Mitarbeit. Der Fokus liegt auf «Abbrechen». Der gewählte Eintrag bleibt beim Zurückspringen erhalten. Bei einer Excel-Änderung nennt die Erfolgsmeldung die zuvor erstellte Sicherungskopie. Einzelne Punkte lassen sich direkt in der geöffneten Liste zurücknehmen.
+
 Einstellungen sind eine eigene Seite mit maximal 1100 px Gesamtbreite. Links steht ein freistehendes vertikales Kristalldock (210 px, Radius 28 px), rechts mit 40 px Abstand der allein scrollende Einstellungsbereich. Header, Dock und Klassenauswahl bleiben beim Scrollen fest. Das Dock gliedert sich durch eine dezente Linie in Global (Darstellung, Lokale KI, Integrationen, Cloud-Dienste) und Klasse (Repetition, Hausaufgaben). Der vorhandene LiquidMarker gleitet zwischen den Einträgen; Kategorienwechsel bewegen nicht die gesamte Seite. Pfeiltasten nach oben/unten sowie Home/End wechseln Kategorien. Die gewählte Klasse bleibt dabei erhalten. Beim Öffnen ist nur die Klasse einer aktiven Session vorausgewählt. Ohne Klasse erscheint ein ruhiger Hinweis; die deaktivierten Regeln sind ausgeblendet. Auswahl und sofortiges Speichern bleiben unabhängig von der aktiven Session. Alle Klassenregeln bleiben lokal im Profil; bestehende Daten bleiben beim Deaktivieren erhalten. Native Kristallslider und Schalter behalten ihre Gestaltung und Tastaturbedienung. Gruppen stehen offen mit dezenten Trennlinien ohne zusätzliche Cards.
 
 Einstellungsaktionen und zentrale Bestätigungen teilen matte `action-button`-Varianten: Primary hell mit dunkler Schrift, Secondary dezent, Danger rot und Inline für kompakte Textaktionen. Die Buttons haben keine Kristallregistrierung oder Brechung. In den Einstellungen bleibt der Rotton gedämpft. Für Bestätigungen gilt die unten beschriebene Hervorhebung. Einstellungsaktionen bleiben Pills mit 42 px Mindesthöhe und inhaltsabhängiger Breite. Kopieren steht mit Copy-Icon unmittelbar am API-Zugriffspfad. Fokus ist klar erkennbar; Hover und Press reagieren sanft und respektieren Reduced Motion.
@@ -159,3 +167,9 @@ Touch verwendet dieselbe flüssige Druckrückmeldung wie die Maus. Der zusätzli
 ## Kompakte Bestätigungen (16. Dezember 2026)
 
 Die zentrale `questions.js`-Komponente verwendet weiterhin denselben Kristallcontainer und dieselbe Dialogbewegung, Fokusfalle, Warteschlange und Abbruchbehandlung. Bestätigungen sind 390 px breit, haben 26 px Innenabstand, 10 px zwischen Titel und Beschreibung und 34 px vor den Aktionen. Die zwei gleich breiten Buttons stehen mit 12 px Abstand nebeneinander und haben 10 px Radius. Die längere Beschriftung bestimmt beim Umbruch die gemeinsame Höhe ab mindestens 42 px. Destruktive Aktionen wie «Beenden», «Ohne Note beenden» und «Beenden und schliessen» sind kräftig rot mit weisser Schrift und leuchten beim Hovern rot. Der Anfangsfokus bleibt auf der sicheren Aktion. «Session beenden?» verwendet «Fortsetzen» und «Beenden». Komplexe Inhaltsmodals behalten ihre individuellen Grössen.
+
+## Klassenpunkte und persönliche Links
+
+«Mündliche Punkte» öffnet direkt in der Klassenauswahl unter «Mündliche Mitarbeit» eine Tabelle mit allen Namen, datierten Punktwerten je Unterrichtsstunde, Anzahl und Mittelwert. Fehlende Bewertungen erscheinen als Strich. Der feste Titel und «Zurück» bleiben beim Scrollen stehen.
+
+«Persönliche Links» steht in offenen Runden neben dem Klassenlink. Die Liste zeigt pro Zeile den Namen, ein auswählbares Linkfeld, die SLUZ-Adresse und den Status des Direktversands. Vor der ersten Sendung lassen sich alle Namen und Links als JSON kopieren. Der Bestätigungsdialog nennt Runde und Anzahl und fokussiert zuerst «Abbrechen».

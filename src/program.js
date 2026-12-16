@@ -186,6 +186,7 @@ function saveGrade(grade, callback) {
 	const awardExtraJoker = settings.extraJokerAfterThreeGrades && person.grades < 3 && person.grades + 1 >= 3;
 	const entry = {
 		type: 'grade',
+		repetitionId: require('node:crypto').randomUUID(),
 		durationMs: repetitionTimer.capture(),
 		className: cls,
 		filePath: filePath,
@@ -225,6 +226,7 @@ function saveHomework(personId,grade,callback) {
 function setJoker(callback) {
 	const entry = {
 		type: 'joker',
+		repetitionId: require('node:crypto').randomUUID(),
 		className: cls,
 		filePath: filePath,
 		personId: person.id,
@@ -381,6 +383,16 @@ function getCurrentFilePath() {
 	return filePath;
 }
 
+function adoptRestoredWorkbook(workbook, activeClass) {
+	require('./excelReader').adoptRestoredWorkbook(workbook);
+	repetitionTimer.cancel();
+	person = undefined;
+	cls = activeClass;
+	persons = cls ? read(cls) : undefined;
+	// Reload the persisted, file- and class-specific penalties on the next selection.
+	wiggersRulePenalties.clear();
+}
+
 function getCurrentClass() {
 	return cls;
 }
@@ -477,6 +489,7 @@ function getWiggersRuleKey(personId) {
 }
 
 module.exports = {
+	adoptRestoredWorkbook,
  getCurrentSettings,
  saveHomework,
  getHomeworkStatus:()=>require('./excelReader').getHomeworkStatus(),

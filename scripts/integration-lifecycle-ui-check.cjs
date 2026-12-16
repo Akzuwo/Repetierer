@@ -6,7 +6,7 @@ let setups=0,creates=0,reopens=0,win;const errors=[];
 // No installer, Ollama process, real mail or external API is used by this test.
 require.cache[require.resolve('../src/ai/ollamaService')]={id:require.resolve('../src/ai/ollamaService'),filename:require.resolve('../src/ai/ollamaService'),loaded:true,exports:{createOllamaService:()=>({status:async()=>({state:'ready',message:'Bereit'}),setup:async()=>{setups++;return {state:'ready',message:'Bereit'};},chat:async()=>({content:'Fixture'})})}};
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const evaluate=code=>win.webContents.executeJavaScript(code,true);
+const evaluate=code=>require('./isolated-renderer.cjs').evaluate(win,code,true);
 async function until(code){for(let i=0;i<180;i++){if(await evaluate(code))return;await pause(35);}throw new Error('Timeout: '+code);}
 async function click(selector){const point=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};})()`);win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point});win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point});}
 async function shot(name){console.log('UI capture:',name);await pause(500);win.webContents.invalidate();await pause(100);const dir=path.join(__dirname,'../.ui-polish-smoke');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,name+'.png'),(await win.webContents.capturePage()).toPNG());}
@@ -23,7 +23,7 @@ async function main(){
   'assessment:reopen-round':args=>{reopens++;assert.ok(args.deadline);store.setDeadline(workbook,'Demo A',people,round.id,args.deadline);store.setCloudStatus(workbook,'Demo A',people,round.id,'open');return view();}
  };
  for(const [channel,handler] of Object.entries(handlers)){ipcMain.removeHandler(channel);ipcMain.handle(channel,(_e,args)=>({ok:true,data:handler(args)}));}
- win=new BrowserWindow({show:true,width:1100,height:800,frame:false,webPreferences:{nodeIntegration:true,contextIsolation:false,offscreen:true,backgroundThrottling:false}});
+ win=new BrowserWindow({show:true,width:1100,height:800,frame:false,webPreferences:{...require('./isolated-renderer.cjs').preferences('index'),offscreen:true,backgroundThrottling:false}});
  win.webContents.on('console-message',e=>{if(e.level==='error')errors.push(e.message);});
  await win.loadFile(path.join(__dirname,'../public/index.html'));
  console.log('UI: loaded');

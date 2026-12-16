@@ -73,43 +73,43 @@ test('PDF requests reject another workbook or a changed fingerprint before openi
 
 test('current contact persists manual changes, new submissions replace them and old round sync cannot regress it',async()=>{
  const f=await fixture(),s=f.store,submit=(round,email,id,timestamp)=>s.applyResponses(f.filePath,'Klasse A',f.persons,round.id,[{externalResponseId:id,email,name:f.student.name,timestamp,answers:{participation_frequency:4}}]);
- submit(f.round,'old@example.ch','old','2026-11-01T10:00:00Z');
- s.setStudentEmail(f.filePath,'Klasse A',f.persons,0,f.student.name,'manual@example.ch','old@example.ch');
- submit(f.round,'old@example.ch','old','2026-11-01T10:00:00Z');
- assert.equal(s.getClassContext(f.filePath,'Klasse A',f.persons).students[0].email,'manual@example.ch','Replayed known response preserves manual address');
- const newer=s.createRound(f.filePath,'Klasse A',f.persons,{title:'Neu',deadline:'2026-11-20'});submit(newer,'new@example.ch','new','2026-11-17T10:00:00Z');
- submit(f.round,'older@example.ch','late-old','2026-11-02T10:00:00Z');
- assert.equal(s.getClassContext(f.filePath,'Klasse A',f.persons).students[0].email,'new@example.ch');
- const raw=new AssessmentStore(f.paths.assessmentPath).getClassContext(f.filePath,'Klasse A',f.persons).students[0];assert.equal(raw.email,'new@example.ch');for(const email of ['old@example.ch','manual@example.ch','older@example.ch'])assert.ok(raw.emailHistory.some(h=>h.email===email));
- const data=await loadDossiers(f),serialized=JSON.stringify(data);assert.equal(data.classes[0].students[0].email,'new@example.ch');assert.doesNotMatch(serialized,/old@example|manual@example|older@example|emailHistory|studentEmail/);
+ submit(f.round,'old@sluz.ch','old','2026-11-01T10:00:00Z');
+ s.setStudentEmail(f.filePath,'Klasse A',f.persons,0,f.student.name,'manual@sluz.ch','old@sluz.ch');
+ submit(f.round,'old@sluz.ch','old','2026-11-01T10:00:00Z');
+ assert.equal(s.getClassContext(f.filePath,'Klasse A',f.persons).students[0].email,'manual@sluz.ch','Replayed known response preserves manual address');
+ const newer=s.createRound(f.filePath,'Klasse A',f.persons,{title:'Neu',deadline:'2026-11-20'});submit(newer,'new@sluz.ch','new','2026-11-17T10:00:00Z');
+ submit(f.round,'older@sluz.ch','late-old','2026-11-02T10:00:00Z');
+ assert.equal(s.getClassContext(f.filePath,'Klasse A',f.persons).students[0].email,'new@sluz.ch');
+ const raw=new AssessmentStore(f.paths.assessmentPath).getClassContext(f.filePath,'Klasse A',f.persons).students[0];assert.equal(raw.email,'new@sluz.ch');for(const email of ['old@sluz.ch','manual@sluz.ch','older@sluz.ch'])assert.ok(raw.emailHistory.some(h=>h.email===email));
+ const data=await loadDossiers(f),serialized=JSON.stringify(data);assert.equal(data.classes[0].students[0].email,'new@sluz.ch');assert.doesNotMatch(serialized,/old@example|manual@example|older@example|emailHistory|studentEmail/);
  const {publicRound,publicStudent}=require('../src/assessment/studentContact');assert.doesNotMatch(JSON.stringify(publicRound(s.getRound(f.filePath,'Klasse A',f.persons,f.round.id).round,[raw])),/old@example|older@example/);assert.equal(publicStudent(raw).emailHistory,undefined);
- assert.throws(()=>s.setStudentEmail(f.filePath,'Klasse A',f.persons,0,f.student.name,'wrong','new@example.ch'),/gültige/);assert.equal(s.getClassContext(f.filePath,'Klasse A',f.persons).students[0].email,'new@example.ch');
- assert.throws(()=>s.setStudentEmail(f.filePath,'Klasse A',f.persons,0,f.student.name,'ok@example.ch','old@example.ch'),/inzwischen/);
+ assert.throws(()=>s.setStudentEmail(f.filePath,'Klasse A',f.persons,0,f.student.name,'wrong','new@sluz.ch'),/gültige/);assert.equal(s.getClassContext(f.filePath,'Klasse A',f.persons).students[0].email,'new@sluz.ch');
+ assert.throws(()=>s.setStudentEmail(f.filePath,'Klasse A',f.persons,0,f.student.name,'ok@sluz.ch','old@sluz.ch'),/inzwischen/);
 });
 
 test('legacy contact history uses submission dates across rounds without modifying stored source on read',async()=>{
- const f=await fixture(),cls=Object.values(Object.values(f.store.data.workbooks)[0].classes)[0],student=cls.students[0];delete student.emailHistory;student.email='old@example.ch';
- const a=cls.rounds[0].assessments[student.id];a.studentEmail='new@example.ch';a.submittedAt='2026-11-17T10:00:00Z';a.externalResponseId='new';
- const old=structuredClone(cls.rounds[0]);old.id='old';old.assessments[student.id].studentEmail='old@example.ch';old.assessments[student.id].submittedAt='2026-11-01T10:00:00Z';old.assessments[student.id].externalResponseId='old';cls.rounds.unshift(old);f.store.save();
- const bytes=fs.readFileSync(f.paths.assessmentPath),d=(await loadDossiers(f)).classes[0].students[0];assert.equal(d.email,'new@example.ch');assert.deepEqual(fs.readFileSync(f.paths.assessmentPath),bytes);
+ const f=await fixture(),cls=Object.values(Object.values(f.store.data.workbooks)[0].classes)[0],student=cls.students[0];delete student.emailHistory;student.email='old@sluz.ch';
+ const a=cls.rounds[0].assessments[student.id];a.studentEmail='new@sluz.ch';a.submittedAt='2026-11-17T10:00:00Z';a.externalResponseId='new';
+ const old=structuredClone(cls.rounds[0]);old.id='old';old.assessments[student.id].studentEmail='old@sluz.ch';old.assessments[student.id].submittedAt='2026-11-01T10:00:00Z';old.assessments[student.id].externalResponseId='old';cls.rounds.unshift(old);f.store.save();
+ const bytes=fs.readFileSync(f.paths.assessmentPath),d=(await loadDossiers(f)).classes[0].students[0];assert.equal(d.email,'new@sluz.ch');assert.deepEqual(fs.readFileSync(f.paths.assessmentPath),bytes);
 });
 
 test('homonymous pupil contacts remain distinct and failed saves restore memory',async()=>{
  const f=await fixture(),persons=[{id:0,name:'Max'},{id:1,name:'Max'}],s=f.store;
- s.setStudentEmail(f.filePath,'Klasse B',persons,0,'Max','one@example.ch','');s.setStudentEmail(f.filePath,'Klasse B',persons,1,'Max','two@example.ch','');
- const cls=s.getClassContext(f.filePath,'Klasse B',persons);assert.equal(cls.students.find(p=>p.sourceId===0).email,'one@example.ch');assert.equal(cls.students.find(p=>p.sourceId===1).email,'two@example.ch');
- s.save=()=>{throw new Error('fixture disk failure');};assert.throws(()=>s.setStudentEmail(f.filePath,'Klasse B',persons,0,'Max','changed@example.ch','one@example.ch'),/disk failure/);assert.equal(s.getClassContext(f.filePath,'Klasse B',persons).students.find(p=>p.sourceId===0).email,'one@example.ch');
+ s.setStudentEmail(f.filePath,'Klasse B',persons,0,'Max','one@sluz.ch','');s.setStudentEmail(f.filePath,'Klasse B',persons,1,'Max','two@sluz.ch','');
+ const cls=s.getClassContext(f.filePath,'Klasse B',persons);assert.equal(cls.students.find(p=>p.sourceId===0).email,'one@sluz.ch');assert.equal(cls.students.find(p=>p.sourceId===1).email,'two@sluz.ch');
+ s.save=()=>{throw new Error('fixture disk failure');};assert.throws(()=>s.setStudentEmail(f.filePath,'Klasse B',persons,0,'Max','changed@sluz.ch','one@sluz.ch'),/disk failure/);assert.equal(s.getClassContext(f.filePath,'Klasse B',persons).students.find(p=>p.sourceId===0).email,'one@sluz.ch');
 });
 
 test('an inserted homonym never takes the contact of an existing later source row',async()=>{
  const f=await fixture(),s=f.store,existing=[{id:1,name:'Max'}];
- s.setStudentEmail(f.filePath,'Klasse B',existing,1,'Max','existing@example.ch','');
+ s.setStudentEmail(f.filePath,'Klasse B',existing,1,'Max','existing@sluz.ch','');
  const students=s.getClassContext(f.filePath,'Klasse B',[{id:0,name:'Max'},...existing]).students.filter(p=>p.active);
  assert.equal(students.find(p=>p.sourceId===0).email,'');
- assert.equal(students.find(p=>p.sourceId===1).email,'existing@example.ch');
+ assert.equal(students.find(p=>p.sourceId===1).email,'existing@sluz.ch');
  const cls=s.getClassContext(f.filePath,'Klasse B',existing);
  assert.equal(cls.students.filter(p=>p.active).length,1);
- const round={assessments:{[students.find(p=>p.sourceId===1).id]:{studentEmail:'old@example.ch'}},externalResponses:[{email:'old@example.ch'}],preferredResponseIds:{'old@example.ch':'old'}};
+ const round={assessments:{[students.find(p=>p.sourceId===1).id]:{studentEmail:'old@sluz.ch'}},externalResponses:[{email:'old@sluz.ch'}],preferredResponseIds:{'old@sluz.ch':'old'}};
  const visible=require('../src/assessment/studentContact').publicRound(round,cls.students);
  assert.doesNotMatch(JSON.stringify(visible),/old@example|preferredResponseIds|externalResponses|emailHistory/);
 });

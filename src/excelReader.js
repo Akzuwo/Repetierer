@@ -9,13 +9,31 @@ const { buildClassStatistics } = require('./classStats.js');
 let f;
 let wb;
 let ws;
+let workbookIO = 0;
+let revision = 0;
+
+function trackWorkbookIO(promise) {
+	revision++;
+	workbookIO++;
+	return promise.finally(() => { workbookIO--; });
+}
+
+function workbookRevision(file) {
+	return wb && f === file && !workbookIO ? revision : null;
+}
+
+function adoptRestoredWorkbook(workbook) {
+	wb = workbook;
+	ws = undefined;
+	revision++;
+}
 
 // initialize the workbook
 function init(file, callback) {
 	f = file;
 	ws = undefined;
 	wb = new ExcelJS.Workbook();
-	wb.xlsx.readFile(f)
+	trackWorkbookIO(wb.xlsx.readFile(f))
 		.then(() => {
 			let worksheets = [];
 			wb.worksheets.forEach(v => {
@@ -231,7 +249,7 @@ function writeWorkbook(clss, callback, result) {
 		return;
 	}
 
-	wb.xlsx.writeFile(f)
+	trackWorkbookIO(wb.xlsx.writeFile(f))
 		.then(() => reloadAfterWrite(clss, callback, Object.assign({}, result, { success: true })))
 		.catch(error => {
 			const failedResult = Object.assign({}, result, {
@@ -309,7 +327,7 @@ function migrate_jokers(callback) {
 		}
 	});
 
-	wb.xlsx.writeFile(f)
+	trackWorkbookIO(wb.xlsx.writeFile(f))
 		.then(() => init(f, worksheets => callback({ success: !!worksheets, worksheets: worksheets, migratedCells: migratedCells })))
 		.catch(error => {
 			callback({
@@ -355,7 +373,7 @@ function award_extra_jokers_after_three(callback,className) {
 		return;
 	}
 
-	wb.xlsx.writeFile(f)
+	trackWorkbookIO(wb.xlsx.writeFile(f))
 		.then(() => init(f, worksheets => callback({ success: !!worksheets, worksheets: worksheets, updatedPersons: updatedPersons })))
 		.catch(error => {
 			callback({
@@ -707,9 +725,10 @@ async function migrate_homework(fingerprint, callback) {
 }
 
 module.exports = {
- getHomeworkStatus,read_homework,migrate_homework,
+	workbookRevision, adoptRestoredWorkbook,
+ getHomeworkStatus,read_homework,migrate_homework:(...args)=>trackWorkbookIO(migrate_homework(...args)),
  getJokerDateMigrationStatus,
- migrate_joker_dates,
+ migrate_joker_dates:(...args)=>trackWorkbookIO(migrate_joker_dates(...args)),
 	init: init,
 	read: read,
 	read_editor_persons: read_editor_persons,

@@ -8,11 +8,13 @@ Ab 7.1.0 startet `app.js --background-api` vor dem Desktop-Single-Instance-Lock 
 
 Die Lehrpersonen-App läuft als Windows-Electron-Anwendung mit einem rahmenlosen, transparenten Desktopfenster von 1100 × 800 Pixeln. `app.js` startet den separaten Splash, das Hauptfenster und den zustimmungsbasierten Updater. Entwicklerwerkzeuge und das Meldungs-Debug-Menü sind an die Debug-Flags gebunden. Fensterpräferenzen verwenden gegenwärtig `nodeIntegration: true` und `contextIsolation: false`: Renderer sind privilegierter Anwendungscode, kein Ort für ungeprüftes Fremd-HTML.
 
+Hauptfenster und Splash starten mit `nodeIntegration: false`, `contextIsolation: true` und Sandbox. `scripts/build-preloads.cjs` bündelt die lokalen CommonJS-Module mit esbuild beim Entwicklungsstart und vor dem Packen. `public/index-preload.js` und `public/splash-preload.js` initialisieren nur das zugehörige lokale Hauptdokument. Die Seite hat keine Skripte und erhält weder Node- noch IPC-Objekte. Popupfenster und Navigation sind gesperrt. Die UI-Tests arbeiten in der isolierten Welt mit einem separaten temporären Testbundle.
+
 Die Schülerumfrage unter `cloudflare/` ist eine getrennte Browseranwendung mit Worker/API und D1. Ihre mobile Bedienung ist kein Grund, die Electron-App für Smartphones umzubauen oder dort zu testen. Lokale UI-Arbeit veröffentlicht weder Cloudflare-Dienste noch Releases.
 
 ## Module und Datenfluss
 
-Der Drawer-Unterbereich „Dokumentationen“ verwendet den bestehenden `setDrawerView`-/`uiMotion.changeDrawerView`-Ablauf. `src/documentation.js` registriert `documentation:export` mit einer festen Dokumentauswahl: `api` setzt `docs/local-api.md`, `docs/assessment-api.md` und `docs/mail-service.md` zu einer eigenständigen UTF-8-Markdown-Datei mit Appversion zusammen. Betreiber-/Testabschnitte werden ausgelassen; der Export liest keine Nutzerprofile oder Zugangsdaten. Diese drei Markdownquellen sind ausdrücklich in `build.files` enthalten, damit die Referenz auch offline aus dem App-Paket funktioniert. Nach dem nativen Speichern-Dialog wird nur das gewählte Ziel beschrieben; Abbruch erzeugt keine Datei, parallele Exportanfragen werden abgefangen. `manual` bleibt bis zur Erstellung ohne Exportdatei. `npm run test:documentation` prüft Inhalt, Paketfilter, Abbruch/Fehler/Konkurrenz und den echten Electron-IPC-/Dateiexport mit nativen Maus-/Tastatureingaben bei 1100 × 800 und 1440 × 900.
+Der Drawer-Unterbereich „Dokumentationen“ verwendet den bestehenden `setDrawerView`-/`uiMotion.changeDrawerView`-Ablauf. `src/documentation.js` registriert `documentation:export` mit einer festen Dokumentauswahl: `api` setzt `docs/local-api.md`, `docs/assessment-api.md`, `docs/mail-service.md` und `docs/versandtool.md` zu einer eigenständigen UTF-8-Markdown-Datei mit Appversion zusammen. Betreiber-/Testabschnitte werden ausgelassen; der Export liest keine Nutzerprofile oder Zugangsdaten. Diese drei Markdownquellen sind ausdrücklich in `build.files` enthalten, damit die Referenz auch offline aus dem App-Paket funktioniert. Nach dem nativen Speichern-Dialog wird nur das gewählte Ziel beschrieben; Abbruch erzeugt keine Datei, parallele Exportanfragen werden abgefangen. `manual` bleibt bis zur Erstellung ohne Exportdatei. `npm run test:documentation` prüft Inhalt, Paketfilter, Abbruch/Fehler/Konkurrenz und den echten Electron-IPC-/Dateiexport mit nativen Maus-/Tastatureingaben bei 1100 × 800 und 1440 × 900.
 
 | Bereich | Dateien | Verantwortung |
 | --- | --- | --- |
@@ -22,7 +24,8 @@ Der Drawer-Unterbereich „Dokumentationen“ verwendet den bestehenden `setDraw
 | Einstellungen | `src/storage.js`, `public/settingsScope.js` | Globale Optionen und lokale Regeln pro Datei/Klasse |
 | Repetition | `src/program.js`, `src/repetitionTimer.js` | Personenauswahl, Gewichtung, Joker/Wiggers-Regel, Noten, Auswahl-Token und Zeitmessung |
 | Excel | `src/excelReader.js`, `src/jokerDates.js` | Arbeitsmappen lesen/schreiben, Klassen, Datumsspalten, Migrationsplan und Sicherung |
-| Lokale Daten | `src/storage.js`, `src/teachingSessions.js` | Einstellungen, Backup/Warteschlange, Protokoll, Unterrichtssessions |
+| Lokale Daten | `src/storage.js`, `src/teachingSessions.js`, `src/atomicFile.js` | Einstellungen, Backup/Warteschlange, Protokoll, Unterrichtssessions und atomarer Dateiaustausch |
+| Wiederherstellung | `public/backupDialog.js`, `src/backupRestore.js`, `src/restoreJournal.js`, `src/participationHistory.js` | Gemeinsame Historie, Vorschau, Rücknahme und Dateiwiederherstellung |
 | Statistik | `src/classStats.js` | Klassenwerte und durchschnittliche Repetitionsdauer |
 | Mitmachnote | `src/assessment/*` | Runden, Antworten, Zuordnung, Lehrerbewertung, API, Versand und Konfiguration |
 | Lokale KI | `src/ai/*` | Ollama, begrenzte Werkzeuge, Validierung, Bestätigung vor Schreibaktionen |
@@ -45,6 +48,7 @@ Die Einstellungen speichern über `public/settingsScope.js` jedes native Inputer
 | --- | --- |
 | `settings.json` | Appoptionen, zuletzt verwendete Daten und unter anderem `notificationDurationSeconds` |
 | `backup.json` | Änderungsverlauf und ausstehende Exceländerungen |
+| `backup-versions/stand-*.xlsx` | Lokale Kopien der vollständigen Arbeitsmappe für bis zu 100 bestätigte Excel-Stände und ein Wechselplatz |
 | `migrations.json` | Migrationsstatus |
 | `repetierer.log` | Anwendungsprotokoll |
 | `unterrichtssessions.json` | Anwesenheitsschnappschüsse, Mitarbeit und Repetitionseinträge |
@@ -54,6 +58,16 @@ Die Einstellungen speichern über `public/settingsScope.js` jedes native Inputer
 Die eigentliche Exceldatei bleibt am gewählten Pfad. `Excel Template.xlsx` enthält auf den Klassenblättern sechs Joker-Datumsspalten ab Q; die gemeinsame Spaltenlogik erweitert den Block bei Bedarf ohne eigene Spalten zu überschreiben. Alte Dateien erhalten eine ausdrückliche Migrationsvorschau mit optionalem Start und Sicherungskopie. Geänderte oder gesperrte Quellen werden nicht blind überschrieben. Nicht vorhandene historische Joker-Daten werden nicht erfunden.
 
 Repetitionsdauer beginnt nach dem Roulette beim bereitstehenden Namen. Sie wird vor dem Excel-I/O eingefroren und mit dem Verlauf gespeichert. Der Durchschnitt berücksichtigt passende, akzeptierte Noteneinträge mit bekannter Dauer; Altbestände ohne Zeitwert werden nicht als null Sekunden gerechnet.
+
+## Backup und Wiederherstellung
+
+`get-backup` kombiniert den Excel-Verlauf mit den aktiven Mitarbeitseinträgen aus `unterrichtssessions.json` nach Zeit und zeigt die letzten 100 Einträge. Auch ältere Sessions werden beim Lesen berücksichtigt. Mitarbeit wird über Session- und Eintrags-ID zugeordnet. `backup:undo-participation` verschiebt genau eine geprüfte Bewertung in `undoneParticipationEntries`. Wiederholen führt sie mit den ursprünglichen Werten zurück. Auswertung, Schülerakten und KI lesen die aktiven Einträge. Neue Mitarbeit aus der Oberfläche oder der bestätigten KI-Aktion erscheint auch im Sitzungsprotokoll und im Undo-/Redo-Verlauf.
+
+`backup:preview` löst die Eintrags-ID für die geladene Datei auf. `backup:restore` prüft vor dem Schreiben erneut Datei, Verlauf, laufende Session und Excel-Zugriffe. Der Zielstand schliesst den ausgewählten Eintrag ein. Spätere bestätigte Einträge derselben Datei verlassen den aktiven Verlauf. Die betroffenen Excel-Einträge bleiben in `backup.json` unter `restorations` erhalten. Repetitions- und Hausaufgabeneinträge mit stabiler ID werden im Sessionprotokoll als zurückgenommen markiert. Anwesenheit und Beurteilungsrunden bleiben erhalten.
+
+Neue bestätigte Excel-Schreibvorgänge sichern die Datei mit SHA-256-Prüfsumme im lokalen Profil. Bei einer gemeinsam geschriebenen Warteschlange gibt es höchstens eine vollständige Version für den Schlussstand. Für frühere Einträge und Mitarbeitspunkte ohne eigene Excel-Kopie prüft `restoreJournal` die späteren protokollierten Änderungen rückwärts in einer isolierten Arbeitsmappe. Es prüft Klasse, Person, Werte, Daten und zugehörige Joker. Manuelle Änderungen ausserhalb des Verlaufs lassen sich so nicht rekonstruieren. Bei Konflikten oder offenen Excel-Änderungen dieser Datei bricht der Vorgang ab.
+
+Vor dem Excel-Austausch wird im selben Ordner eine unveränderte Kopie `*.vor-wiederherstellung-*.xlsx` erstellt. Temporäre Dateien werden neben den jeweiligen Zielen geschrieben und Excel zuletzt ersetzt. Schlägt das Umbenennen fehl, werden bereits ersetzte Profildateien zurückgesetzt. Reine Punkteänderungen schreiben ausschliesslich die Sessiondatei. `npm run test:backup` prüft Logik und beide Desktopabläufe mit temporären Profilen.
 
 ## Benachrichtigungen
 
@@ -167,6 +181,12 @@ Kategorienwechsel zeigen unmittelbar das gewählte Panel; der vorhandene LiquidM
 `#assessment-add-round-btn` liegt ausserhalb des scrollenden Inhalts und öffnet `#assessment-create-modal` nur in der Rundenübersicht. `uiMotion.bindDialogControls` steuert Tab, Escape und Klicks auf den Hintergrund für diesen Dialog und den E-Mail-Dialog der Schülerakte. Während `assessment:create-round` läuft, sperrt der Renderer Abbruch und Mehrfachübermittlung. Bei Fehlern bleiben die Eingaben erhalten. `test:assessment` vergleicht die Klassenauswahl mit dem Sessionstart und prüft die Position des Plusbuttons, Tastaturbedienung, Abbruch, Fristen und Doppelklicks.
 
 Die Rundenübersicht öffnet Schüler über native Buttons. Lehrerentwürfe werden pro Datei/Klasse/Runde/Schüler im Renderer gehalten und erst nach bestätigtem Speichern verworfen. Unberührte Slider bleiben unbewertet. Anfragezähler verhindern, dass verspätete Antworten nach einem Klassen- oder Seitenwechsel die aktuelle Ansicht ersetzen. Die Hintergrundsynchronisation bleibt vom expliziten Speichern getrennt.
+
+`assessment:points` berechnet mit `participationForClass` aus allen lokalen Unterrichtssessions der aktuellen Datei und Klasse die Punkte für die ganze Klasse. Die Ansicht benötigt keine Online-Runde.
+
+`assessment:personal-links` erzeugt in `personalInvitations.js` pro Runde und stabiler Schüler-ID einen HMAC-SHA-256-Code. Nur der Hash und die Rundenzuordnung werden für die Einladung auf dem Server registriert. Der lokale Store ordnet Antworten anhand dieses Hashes vor dem Namensvergleich zu. Unbekannte Hashes bleiben unzugeordnet. `assessment:copy-personal-links` schreibt das [Austauschformat](docs/versandtool.md) ohne Adressen in die Zwischenablage. Die Schülerumfrage liest die vorausgefüllte Adresse aus dem Fragment und entfernt sie aus der Adressleiste. Eine Übernahme erfolgt nach Abgabe und Synchronisation.
+
+`assessment:send-invitations` prüft Klasse, Runde, Vorschau und eindeutige SLUZ-Adressen im Hauptprozess. Erst die Bestätigung löst Einzelmails über den bestehenden Maildienst aus. Der Versandstatus pro Person und Runde ist von Resultatmails getrennt. Unklare oder bereits gesendete Aufträge werden übersprungen. Der externe Versand meldet keinen Status zurück.
 
 `assessment:copy-invitation-link` ermittelt den bestehenden Rundenlink im Hauptprozess und schreibt ausschliesslich die URL über die asynchrone Electron-Zwischenablage. Der Renderer bestätigt erst nach dem IPC-Ergebnis. Die bisherigen Mail-Kopierfelder entfallen. Auch Logkopien nutzen einen Hauptprozessaufruf. `test:assessment` durchläuft den echten IPC-/Speicherweg mit isoliertem HTTPS-Transport und prüft Erstellen, Link, Entwürfe, Speichern, Sync, Wiederöffnen und Fehlerbehandlung im Desktopfenster.
 

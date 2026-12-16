@@ -3,7 +3,7 @@ if(!app){const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;const r=requ
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'repetierer-doc-ui-'));app.setPath('userData',profile);
 let win,mode='save',calls=0,release;const errors=[],pause=ms=>new Promise(r=>setTimeout(r,ms));
-const evaluate=code=>win.webContents.executeJavaScript(code);
+const evaluate=code=>require('./isolated-renderer.cjs').evaluate(win,code);
 async function until(code){for(let i=0;i<150;i++){if(await evaluate(code))return;await pause(50);}throw new Error('Timeout: '+code);}
 async function click(selector){await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);await pause(180);const p=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...p});win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...p});await pause(80);}
 const settle=()=>until(`!document.getElementById('drawer-content').dataset.viewMotion && !document.getElementById('drawer').dataset.motionState`);
@@ -18,7 +18,7 @@ app.whenReady().then(async()=>{
   if(mode==='cancel')return {canceled:true};
   return {filePath:mode==='fail'?path.join(profile,'missing','api.md'):path.join(profile,'API.md')};
  };
- win=new BrowserWindow({width:1100,height:800,show:false,frame:false,webPreferences:{nodeIntegration:true,contextIsolation:false,offscreen:true}});
+ win=new BrowserWindow({width:1100,height:800,show:false,frame:false,webPreferences:{...require('./isolated-renderer.cjs').preferences('index'),offscreen:true}});
  win.webContents.on('console-message',event=>{if(event.level==='error'||event.level===3)errors.push(event.message);});
  await win.loadFile(path.join(__dirname,'../public/index.html'));win.showInactive();win.webContents.focus();await pause(300);
  await click('#drawer-toggle');await settle();await click('#drawer-documentation-view-btn');await settle();

@@ -4,6 +4,11 @@ function normalizeEmail(value) {
 	return String(value || '').trim().toLowerCase();
 }
 
+function isSluzEmail(value) {
+	return typeof value === 'string' && /^[a-z0-9][a-z0-9._%+-]{0,63}@sluz\.ch$/i.test(value)
+		&& !value.includes('..') && !value.includes('.@') && value === value.trim();
+}
+
 function isValidEmail(value) {
 	return EMAIL_PATTERN.test(normalizeEmail(value));
 }
@@ -95,7 +100,7 @@ function selectLatestResponses(responses, preferredResponseIds = {}) {
 	for (const response of Array.isArray(responses) ? responses : []) {
 		const email = normalizeEmail(response.email);
 		const responseId = getResponseId(response);
-		const key = email || `response:${responseId || Math.random()}`;
+		const key = response.invitationHash ? 'invite:' + response.invitationHash : email || `response:${responseId || Math.random()}`;
 		if (!grouped.has(key)) grouped.set(key, []);
 		grouped.get(key).push(response);
 	}
@@ -133,6 +138,7 @@ function getResponseId(response) {
 
 module.exports = {
 	isValidEmail,
+	isSluzEmail,
 	levenshtein,
 	matchResponse,
 	normalizeEmail,

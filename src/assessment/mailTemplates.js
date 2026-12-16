@@ -1,4 +1,4 @@
-const { isValidEmail } = require('./matching.js');
+const { isSluzEmail } = require('./matching.js');
 const resultSender = require('./senderIdentity');
 
 function buildInvitation(round, responderUrl, teacherName = 'Herr Schaufelberger') {
@@ -11,7 +11,7 @@ function buildInvitation(round, responderUrl, teacherName = 'Herr Schaufelberger
 		'',
 		responderUrl,
 		'',
-		'Bitte verwendet eure eigene E-Mail-Adresse.',
+		'Bitte verwendet eure eigene SLUZ-Adresse (@sluz.ch).',
 		'',
 		'Freundliche Grüsse',
 		teacherName
@@ -21,7 +21,7 @@ function buildInvitation(round, responderUrl, teacherName = 'Herr Schaufelberger
 
 function buildResultMessage({ student, assessment, round }) {
 	const sender = resultSender;
-	if (!assessment || !isValidEmail(assessment.studentEmail)) throw mailError('Die E-Mail-Adresse des Schülers ist ungültig.');
+	if (!assessment || !isSluzEmail(assessment.studentEmail)) throw mailError('Die E-Mail-Adresse des Schülers ist ungültig.');
 	if (!assessment.studentAnswers || !assessment.teacherAnswers) throw mailError('Die Beurteilung ist noch nicht vollständig.');
 	const rows = round.criteria.map(criterion => {
 		const self = assessment.studentAnswers[criterion.id];

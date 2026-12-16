@@ -12,7 +12,7 @@ app.setPath('userData',fs.mkdtempSync(path.join(os.tmpdir(),'repetierer-debug-ui
 let win, errors = [], writes = 0;
 const sentMails=[];let failMail=false;
 require('nodemailer').createTransport=()=>({sendMail:async message=>{if(failMail){const error=new Error('not exposed');error.code='EAUTH';throw error;}sentMails.push(message);return {accepted:[message.to]};}});
-const evaluate = code => win.webContents.executeJavaScript(code,true);
+const evaluate = code => require('./isolated-renderer.cjs').evaluate(win,code,true);
 async function waitFor(code) {for(let i=0;i<150;i++){try {if(await evaluate(code))return;}catch{} await pause(40);} console.error(await evaluate(`({phase:document.getElementById('content').dataset.pageMotion,context:window.getRepetiererAiContext?.(),header:document.getElementById('session-header').className,end:document.getElementById('end-session-btn').disabled,modal:document.getElementById('question-modal').className})`));throw new Error('Timeout: '+code);}
 async function shot(name) {console.log('DEBUG capture:',name);await pause(650);win.webContents.invalidate();await pause(100);fs.writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage()).toPNG());}
 async function mouseClick(selector) {
@@ -33,7 +33,7 @@ async function main() {
   // A forged saved scenario cannot enable simulation or the menu without flag.
   const onMode = event=>event.reply('debug-mode',false);
   ipcMain.on('get-debug-mode',onMode); ipcMain.handle('ai:status',()=>({state:'unavailable'}));
-  win = new BrowserWindow({show:false,webPreferences:{nodeIntegration:true,contextIsolation:false}});
+  win = new BrowserWindow({show:false,webPreferences:{...require('./isolated-renderer.cjs').preferences('index')}});
   await win.loadFile(path.join(__dirname,'..','public','index.html')); await pause(350);
   assert.equal(await evaluate(`!!document.getElementById('debug-launcher')`),false);
   await evaluate(`sessionStorage.setItem('repetierer-debug-scenario','migration-preview')`);
@@ -47,7 +47,7 @@ async function main() {
     process.env.REPETIERER_UI_TEST = '1';
     app.on('browser-window-created',(_event,window)=>{window.once('ready-to-show',()=>setTimeout(()=>window.hide(),10));});
   }
-  require('../app.js');
+  require('./isolated-renderer.cjs').useForApp(); require('../app.js');
   for(let i=0;i<150;i++) {win=BrowserWindow.getAllWindows().find(w=>w!==normalWindow && w.webContents.getURL().endsWith('/public/index.html'));if(win)break;await pause(50);}
   assert.ok(win,'Actual app main window');
   win.webContents.setBackgroundThrottling(false);
@@ -55,7 +55,8 @@ async function main() {
   win.webContents.on('console-message',event=>{if(event.level==='error' || event.level===3) {errors.push(event.message);console.error('Renderer:',event.message);}});
   await waitFor(`!!document.getElementById('debug-launcher')`);
   console.log('DEBUG: real startup and launcher ready');
-  assert.equal(await evaluate(`process.argv.includes('--repetierer-debug')`),true);
+  assert.equal(await evaluate('window.testHasDebugFlag'),true);
+  assert.equal(await win.webContents.executeJavaScript('typeof process'), 'undefined');
   // Exercise the real editor IPC before exercising the message-only debug menu.
   const nativeWorkbook=path.join(app.getPath('userData'),'editor-ipc.xlsx');
   const nativeBook=new (require('exceljs').Workbook)();
@@ -94,9 +95,9 @@ async function main() {
     'BREVO_SMTP_HOST=smtp.example.ch','BREVO_SMTP_PORT=587','BREVO_SMTP_USER=fixture-user',
     'BREVO_SMTP_PASSWORD=fixture-only','BREVO_FROM_EMAIL=no-reply@example.ch','BREVO_FROM_NAME=Fixture'
   ].join('\n'));
-  await evaluate(`notify.clear();document.getElementById('debug-mail-recipient').value='demo@example.ch'`);
+  await evaluate(`notify.clear();document.getElementById('debug-mail-recipient').value='demo@sluz.ch'`);
   await mouseClick('#debug-mail-send');await waitFor(`notify.getActive().some(n=>n.type==='success')`);
-  assert.equal(sentMails.length,1);assert.equal(sentMails[0].to,'demo@example.ch');assert.match(sentMails[0].html,/<table/);
+  assert.equal(sentMails.length,1);assert.equal(sentMails[0].to,'demo@sluz.ch');assert.match(sentMails[0].html,/<table/);
   failMail=true;await evaluate(`notify.clear()`);await mouseClick('#debug-mail-send');await waitFor(`notify.getActive().some(n=>n.type==='error')`);
   assert.equal(sentMails.length,1);assert.equal(await evaluate(`document.getElementById('debug-mail-send').disabled`),false);
   await shot('debug-menu-mail');
@@ -108,7 +109,7 @@ async function main() {
   await mouseClick('#update-primary-btn');await waitFor(`notify.getActive().some(n=>n.title==='Fake Update')`);
   assert.equal(nativeProgram.getClassPersons('Editor B')[0].name,'Editor B geändert');
   const debugFlagIndex=process.argv.indexOf('--debug');process.argv.splice(debugFlagIndex,1);
-  const blocked=await evaluate(`require('electron').ipcRenderer.invoke('debug:send-test-mail',{recipient:'demo@example.ch'})`);
+  const blocked=await evaluate(`require('electron').ipcRenderer.invoke('debug:send-test-mail',{recipient:'demo@sluz.ch'})`);
   assert.equal(blocked.ok,false);assert.match(blocked.error.message,/nur im Debug/);assert.equal(sentMails.length,1);
   process.argv.push('--debug');
   assert.deepEqual(errors,[],'No renderer errors');

@@ -1,4 +1,4 @@
-# Cloud-API für Selbstbeurteilungen (7.1.0)
+# Cloud-API für Selbstbeurteilungen (inkl. persönlicher Links)
 
 Diese API veröffentlicht Umfragerunden und liefert Schülerantworten. Sie ist von der lokalen, ausschliesslich lesenden API getrennt. Cloud-Schreibaktionen verändern Online-Runden, keine lokale Exceldatei. Automatisierungen sollten zuerst lesend arbeiten; insbesondere `DELETE` entfernt eine Online-Runde samt Antworten endgültig.
 
@@ -15,6 +15,9 @@ JSON-Anfragen verwenden `Content-Type: application/json`. Erfolgreiche Antworten
 | `GET /health` | Öffentlich | Erreichbarkeit von Dienst und Datenbank; `service` bezeichnet den Dienst. |
 | `GET /teacher/me` | Lehrer | Anmeldung prüfen; liefert `teacherId`. |
 | `PUT /teacher/rounds/:id` | Lehrer | Neue Runde unter eigener UUID erstellen; liefert `roundId`. Gleiche ID mit gleichen Angaben ist wiederholbar; andere Angaben ergeben `409 round_conflict`. |
+| `PUT /teacher/rounds/:id/invitations` | Eigentümer | Registriert die Liste `hashes` der persönlichen Codes als SHA-256 in Hex-Kleinschreibung. Liefert `registered`. |
+| `GET /public/invitation` | Persönlicher Link | Rundendaten ohne Klassenlink oder Namen. Der Header `X-Repetierer-Invitation` enthält den persönlichen Code. |
+| `POST /public/invitation/responses` | Persönlicher Link | Gleicher Header. Einmalige Abgabe ohne Namensfeld. |
 | `GET /teacher/rounds/:id/responses?cursor=0` | Eigentümer | Liefert `responses`, `closed`, `nextCursor`. Seiten enthalten höchstens 100 Antworten. Mit `nextCursor` weiterlesen, bis der Wert `null` ist. |
 | `POST /teacher/rounds/:id/close` | Eigentümer | Runde wiederholbar schliessen; liefert `closed:true`. |
 | `POST /teacher/rounds/:id/reopen` | Eigentümer | Mit neuer Frist wieder öffnen; vorhandene Antworten und Duplikatsperren bleiben erhalten. Liefert `closed:false` und `deadline`. |
@@ -48,7 +51,7 @@ Abgabe (`POST /public/rounds/:id/responses`):
 ```json
 {
   "name":"Synthetische Testperson",
-  "email":"person@example.invalid",
+  "email":"person@sluz.ch",
   "browserToken":"<zufälliger Browsercode aus 32–100 Zeichen>",
   "answers":{"beteiligung":4},
   "additionalQuality":"",
@@ -57,6 +60,8 @@ Abgabe (`POST /public/rounds/:id/responses`):
 ```
 
 Der Browsercode enthält nur Buchstaben, Ziffern, Unterstrich oder Bindestrich. `answers` enthält genau die Kriterien der Runde mit ganzzahligen Werten von 1 bis 5. Name höchstens 200 Zeichen, Mailadresse höchstens 254 Zeichen; optionale Texte jeweils höchstens 2000 Zeichen. Die Anfrage ist höchstens 32 KiB gross. Fremde Browser-Origins sind für Abgaben gesperrt; Lehrerzugriffe haben keine CORS-Freigabe.
+
+Die Adressen für Abgaben und Versand müssen auf `@sluz.ch` enden. Bei einer persönlichen Antwort enthält der Eintrag zusätzlich `invitationHash`. Nur der Repetierer ordnet ihn der gespeicherten Schüler-ID zu. Das externe Versandtool ergänzt die Adresse im Fragment des persönlichen Links.
 
 Eine Lehrer-Antwortseite enthält je Eintrag `responseId`, `roundId`, `timestamp`, `name`, `email`, `answers`, `additionalQuality`, `comment`. Lokal bereits importierte `responseId`-Werte merken und nicht erneut als neue Antwort speichern.
 

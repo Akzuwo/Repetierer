@@ -3,6 +3,7 @@
 <html lang="de" data-theme="midnight">
 
 <head>
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Repetierer</title>
@@ -74,7 +75,7 @@
 		</div>
 		<div class="drawer-view update-hidden" id="drawer-protocol-view">
 			<div class="drawer-actions">
-				<button class="btn-2" id="backup-btn" title="Zeigt gespeicherte Backup-Einträge dieser Sitzung und Datei.">Backup anzeigen</button>
+				<button class="btn-2" id="backup-btn" title="Backups anzeigen und per Rechtsklick einen früheren Stand wiederherstellen.">Backup anzeigen</button>
 				<button class="btn-2" id="crash-logs-btn">Crashprotokolle öffnen</button>
                 <button class="btn-2" id="log-btn" title="Öffnet technische Meldungen, falls etwas geprüft werden muss.">Log anzeigen</button>
 				<button class="btn-2" id="export-protocol-btn" title="Exportiert das Sitzungsprotokoll gleichzeitig als PDF und CSV.">Protokoll exportieren</button>
@@ -163,7 +164,11 @@
 		<div class="neum update-hidden" id="participation-view">
 			<div class="participation-heading">
 				<div><h2>Mitarbeit</h2></div>
-				<button class="btn-2" id="participation-summary-btn">Auswertung</button>
+				<div class="history-actions" id="participation-history-actions">
+					<button type="button" class="btn-2 history-btn" id="participation-undo-btn" disabled title="Mitarbeit rückgängig machen" aria-label="Mitarbeit rückgängig machen"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-2"/></svg></button>
+					<button type="button" class="btn-2 history-btn" id="participation-redo-btn" disabled title="Mitarbeit wiederherstellen" aria-label="Mitarbeit wiederherstellen"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h2"/></svg></button>
+					<button class="btn-2" id="participation-summary-btn">Auswertung</button>
+				</div>
 			</div>
 			<p class="participation-help">Schüler anklicken und direkt einen Wert von 1 bis 6 erfassen.</p>
 			<div id="participation-student-list"></div>
@@ -401,14 +406,19 @@
 		</div>
 	</div>
 
-	<div id="backup-modal" class="modal">
+	<div id="backup-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="backup-title">
 		<div class="modal-content backup-content">
-			<h2>Backup</h2>
+			<h2 id="backup-title">Backup</h2>
 			<p id="backup-location"></p>
 			<div id="backup-list"></div>
 			<div class="modal-buttons">
-				<button class="btn-2" id="close-backup-modal">Schließen</button>
+				<span id="backup-hint">Rechtsklick auf einen Eintrag, um zu diesem Stand zurückzuspringen.</span>
+				<button class="btn-2" id="close-backup-modal">Schliessen</button>
 			</div>
+		</div>
+		<div id="backup-restore-menu" role="menu" aria-label="Backup" popover="auto">
+			<button type="button" class="action-button" id="backup-restore-btn" role="menuitem">Zu diesem Stand zurückspringen</button>
+			<button type="button" class="action-button" id="backup-undo-points-btn" role="menuitem">Diese Punkte rückgängig machen</button>
 		</div>
 	</div>
 
@@ -601,7 +611,7 @@
 		<form class="modal-content dossier-email-form">
 			<h2 id="dossier-email-heading">Adresse bearbeiten</h2>
 			<label for="dossier-email-input">E-Mail-Adresse von <span id="dossier-email-name"></span></label>
-			<input id="dossier-email-input" type="email" required maxlength="254" autocomplete="off" spellcheck="false">
+			<input id="dossier-email-input" type="email" placeholder="vorname_nachname@sluz.ch" title="Schuladresse mit @sluz.ch" required maxlength="254" autocomplete="off" spellcheck="false">
 			<div class="modal-buttons">
 				<button type="button" class="action-button action-secondary" id="dossier-email-cancel">Abbrechen</button>
 				<button type="submit" class="action-button action-primary" id="dossier-email-save">Speichern</button>
@@ -656,20 +666,5 @@
 </div>
 </body>
 
-<script>
-    require('./crashReporter.js');
-	require('./debugMode.js').install();
-	require('./customSelect.js').initCustomSelects();
-	require('./kristall/integration.js').initKristall();
-	require('./uiMotion.js').initUiMotion();
-	require('./renderProcess.js');
-	require('./excelEditorPage.js').initExcelEditor();
-	require('./jokerDateMigration.js');
-	require('./homeworkPage.js');
-	require('./settingsScope.js');
-	require('./assessmentRenderer.js');
-    require('./studentDossiers.js');
-	require('./aiRenderer.js');
-</script>
 
 </html>

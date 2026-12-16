@@ -61,7 +61,7 @@ function contactEditor(student){
   const section=document.createElement('section');section.className='dossier-contact dossier-section';
   const label=document.createElement('h3');label.textContent='E-Mail-Adresse';
   const current=document.createElement('p');current.id='dossier-current-email';current.textContent=student.email||'Noch keine E-Mail-Adresse erfasst.';
-  const hint=document.createElement('p');hint.id='dossier-email-hint';hint.textContent='Eine neue E-Mail-Adresse aus der Selbstbeurteilung ersetzt die hier gespeicherte Adresse.';
+  const hint=document.createElement('p');hint.id='dossier-email-hint';hint.textContent='Eine neue SLUZ-Adresse (@sluz.ch) aus der Selbstbeurteilung ersetzt die hier gespeicherte Adresse.';
   const edit=button('Adresse bearbeiten',()=>openEmailEditor(student),'action-button action-inline');
   edit.id='dossier-email-edit';edit.setAttribute('aria-haspopup','dialog');edit.setAttribute('aria-controls',emailModal.id);edit.setAttribute('aria-describedby',hint.id);
   section.append(label,current,hint,edit);return section;
@@ -139,7 +139,7 @@ async function prepareMail(args){
   const id=request;setBusy(true);
   try{
     const preview=await ipcRenderer.invoke('dossiers:prepare-mail',args);if(!preview.ok)throw new Error(preview.error);if(id!==request)return;
-    const options=showMailPanel('Versand prüfen',preview.missing.length?`Versand gesperrt: Bei ${preview.missing.length} Person(en) fehlt eine gültige E-Mail-Adresse. Bitte die Adressen in den Akten ergänzen.`:`${preview.recipients.length} persönliche PDF(s) an die folgenden Empfänger senden?`);
+    const options=showMailPanel('Versand prüfen',preview.missing.length?`Versand gesperrt: Bei ${preview.missing.length} Person(en) fehlt eine gültige SLUZ-Adresse. Bitte die Adressen in den Akten ergänzen.`:`${preview.recipients.length} persönliche PDF(s) an die folgenden Empfänger senden?`);
     const list=document.createElement('ul');list.className='dossier-mail-recipients';list.tabIndex=0;
     for(const person of preview.recipients){const li=document.createElement('li'),name=document.createElement('strong'),email=document.createElement('span');name.textContent=`${person.name} · ${person.className}`;email.textContent=person.email||'E-Mail-Adresse fehlt';li.append(name,email);list.append(li);}options.append(list);
     if(preview.token){const send=button('Jetzt senden',()=>{send.disabled=true;closeExport(()=>sendMail(args,preview.token));});send.id='dossiers-mail-confirm';options.append(send);}
@@ -188,3 +188,4 @@ async function refreshDossiers(){
   if(restoreFocus)document.getElementById('dossier-email-edit')?.focus({preventScroll:true});
 }
 ipcRenderer.on('assessment:auto-synced',refreshDossiers);
+ipcRenderer.on('participation-history-changed',refreshDossiers);

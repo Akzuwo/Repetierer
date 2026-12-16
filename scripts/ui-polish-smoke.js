@@ -74,7 +74,7 @@ ipcMain.handle('session:finish-status',()=>({sessionId:session.id,className:sess
 ipcMain.handle('session:finish',event=>{event.sender.send('teaching-session-ended');return {success:true};});
 ipcMain.on('start', event => event.reply('name', ['Anna Müller', 0], students.map(item => item.name), students[0]));
 
-const evaluate = expression => win.webContents.executeJavaScript(expression, true);
+const evaluate = expression => require('./isolated-renderer.cjs').evaluate(win,expression, true);
 async function waitFor(expression, label) {
 	for (let i = 0; i < 100; i++) {
 		if (await evaluate(expression)) return;
@@ -135,7 +135,7 @@ async function orbSnapshot() {
 
 async function main() {
 	await app.whenReady();
-	win = new BrowserWindow({ width: 1100, height: 800, frame: false, show: false, backgroundColor: '#05070b', webPreferences: { nodeIntegration: true, contextIsolation: false, spellcheck: false, backgroundThrottling: false, offscreen: true } });
+	win = new BrowserWindow({ width: 1100, height: 800, frame: false, show: false, backgroundColor: '#05070b', webPreferences: { ...require('./isolated-renderer.cjs').preferences('index'), spellcheck: false, backgroundThrottling: false, offscreen: true } });
 	win.webContents.on('console-message', event => {
 		const level = event.level;
 		const text = event.message;
@@ -541,10 +541,10 @@ async function main() {
 	await require('./liquid-refinement-ui-check.cjs')({win,evaluate,waitFor,shot,pause,bundleFixture});
 	assert.deepEqual(errors, [], 'Keine Rendererfehler');
 	console.log(`UI smoke passed: hidden session sidebar, shuffled roulette without winner leakage, larger grading controls, real GSAP drawer/modal transitions and interrupted exits, ${modalCount} centered dialogs at two window sizes, repetition/name sizing, three-dot typing states/reduced motion, entry/session, read loading/error/retry, AI draft/multiline/confirm/retry/expiry, keyboard/focus, themes, reduced motion, desktop layout.`);
-	const splash = new BrowserWindow({width: 560, height: 260, frame: false, transparent: true, show: false, webPreferences: {nodeIntegration: true, contextIsolation: false, offscreen: true}});
+	const splash = new BrowserWindow({width: 560, height: 260, frame: false, transparent: true, show: false, webPreferences: {...require('./isolated-renderer.cjs').preferences('splash'), offscreen: true}});
 	await splash.loadFile(path.join(__dirname, '..', 'public', 'splash.html'));
-	assert.equal(await splash.webContents.executeJavaScript(`getComputedStyle(document.getElementById('container')).borderTopLeftRadius`), '18px', 'Only the intro gets rounder outside corners');
-	assert.equal(await splash.webContents.executeJavaScript(`getComputedStyle(document.getElementById('container')).clipPath`), 'inset(0px round 18px)');
+	assert.equal(await require('./isolated-renderer.cjs').evaluate(splash,`getComputedStyle(document.getElementById('container')).borderTopLeftRadius`), '18px', 'Only the intro gets rounder outside corners');
+	assert.equal(await require('./isolated-renderer.cjs').evaluate(splash,`getComputedStyle(document.getElementById('container')).clipPath`), 'inset(0px round 18px)');
 	await pause(500);
 	fs.writeFileSync(path.join(output, 'intro-rounded.png'), (await splash.webContents.capturePage()).toPNG());
 	splash.destroy();

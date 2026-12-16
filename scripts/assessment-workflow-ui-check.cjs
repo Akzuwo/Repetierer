@@ -2,6 +2,7 @@ const {app,BrowserWindow,net,safeStorage,clipboard}=require('electron');
 if(!app){const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;const run=require('node:child_process').spawnSync(require('electron'),[__filename],{env,stdio:'inherit',windowsHide:true});process.exit(run.status??1);}
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto'),Excel=require('exceljs');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'repetierer-assessment-workflow-'));app.setPath('userData',profile);
+const testMail=[];
 const online=new Map();let win,failReopen=false,holdSync=false,releaseSync;const errors=[];
 let releaseCreate;
 const pendingCreate=new Promise(resolve=>{releaseCreate=resolve;});
@@ -9,9 +10,17 @@ const pendingCreate=new Promise(resolve=>{releaseCreate=resolve;});
 net.fetch=async(url,options={})=>{
  const resource=new URL(url).pathname.split('/teacher/')[1],method=options.method||'GET';
  const ok=data=>new Response(JSON.stringify({success:true,...data}));
+ if(resource==='mail/capabilities')return ok({mail:{supported:true,configured:true,dailyLimit:200,used:0,remaining:200}});
+ if(resource==='mail/send'){testMail.push(JSON.parse(options.body).message);return ok({messageId:'test'});}
  if(resource==='me')return ok({teacherId:'fixture'});
- const match=resource?.match(/^rounds\/([^/]+)(?:\/(responses|close|reopen))?$/);assert.ok(match,'Unexpected API request');
+ const match=resource?.match(/^rounds\/([^/]+)(?:\/(responses|close|reopen|invitations))?$/);assert.ok(match,'Unexpected API request');
  const [,id,action]=match,body=options.body?JSON.parse(options.body):{};
+ if(action==='invitations'){
+  assert.deepEqual(Object.keys(body),['hashes']);
+  assert.equal(new Set(body.hashes).size,2);
+  online.get(id).hashes=body.hashes;
+  return ok({registered:body.hashes.length});
+ }
  if(method==='PUT'){await pendingCreate;online.set(id,{...body,id,closed:false,responses:[]});return ok({roundId:id});}
  const round=online.get(id);assert.ok(round);
  if(action==='responses'){if(holdSync)await new Promise(resolve=>releaseSync=resolve);return ok({responses:round.responses,closed:round.closed,nextCursor:null});}
@@ -22,7 +31,7 @@ net.fetch=async(url,options={})=>{
  }
  throw new Error('Unexpected API operation');
 };
-const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms)),evaluate=code=>win.webContents.executeJavaScript(code,true);
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms)),evaluate=code=>require('./isolated-renderer.cjs').evaluate(win,code,true);
 async function until(code){for(let i=0;i<220;i++){if(await evaluate(code))return;await pause(35);}console.error(errors);throw new Error('Timeout: '+code);}
 async function settle(){await until(`!document.getElementById('content').dataset.pageMotion && document.getElementById('assessment-body').getAttribute('aria-busy')!=='true'`);await pause(250);}
 function pointer(point,clickCount=1){
@@ -127,24 +136,46 @@ async function checkCreate(){
 }
 async function shot(name){win.webContents.invalidate();await pause(150);const out=path.join(__dirname,'../.ui-polish-smoke');fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,name+'.png'),(await win.webContents.capturePage()).toPNG());}
 async function main(){
- await app.whenReady();require('../src/mainProcess');
+ await app.whenReady();
  const storage=require('../src/storage'),book=new Excel.Workbook(),file=path.join(profile,'fixture.xlsx');
  for(const name of ['Klasse A','Klasse B','Klasse C','Klasse D']){const sheet=book.addWorksheet(name);sheet.getCell('A1').value='repetierer';sheet.getCell('A6').value='Anna Beispiel';sheet.getCell('A7').value='Max Beispiel';sheet.getCell('H6').value=1;sheet.getCell('H7').value=1;require('../src/jokerDates').migrateWorksheet(sheet);}
  await book.xlsx.writeFile(file);const workbookBytes=fs.readFileSync(file);storage.saveExcelFilePath(file);
  const token=require('../src/assessment/teacherCredentials').protectTeacherToken('rt_'+'a'.repeat(43),safeStorage);
  fs.writeFileSync(storage.getPaths().integrationEnvPath,`ASSESSMENT_API_URL=https://assessment-ui.invalid/app/services/repetierer/api\nASSESSMENT_TEACHER_TOKEN=${token}\n`);
- win=new BrowserWindow({width:1100,height:800,show:true,frame:false,webPreferences:{nodeIntegration:true,contextIsolation:false,offscreen:true,backgroundThrottling:false}});
- win.webContents.on('console-message',e=>{if(e.level==='error')errors.push(e.message);});
+ // Start the health monitor after the temporary account exists, as at normal app startup.
+ require('../src/mainProcess');
+ win=new BrowserWindow({width:1100,height:800,show:true,frame:false,webPreferences:{...require('./isolated-renderer.cjs').preferences('index'),offscreen:true,backgroundThrottling:false}});
+ win.webContents.on('console-message',e=>{if(e.level==='error'){errors.push(e.message);console.error(e.sourceId,e.lineNumber,e.message);}});
  await win.loadFile(path.join(__dirname,'../public/index.html'));await until(`document.querySelectorAll('#class-list button').length===4`);await pause(650);
+ assert.deepEqual(await win.webContents.executeJavaScript('[typeof require,typeof process,typeof ipcRenderer,typeof window.notify]'),Array(4).fill('undefined'));
+ const store=require('../src/teachingSessions').createTeachingSessionStore(storage.getPaths().teachingSessionsPath);
+ const {session}=store.startSession('Klasse A',[{id:0,name:'Anna Beispiel'},{id:1,name:'Max Beispiel'}],[],file);
+ store.addParticipation(session.id,0,4);store.addParticipation(session.id,0,6);store.endSession(session.id);
  const sessionLayouts=await classLayouts('class-list');
  await showClasses();
  assert.deepEqual(await classLayouts('assessment-class-list'),sessionLayouts,'Assessment and session class choices use the same desktop geometry');
- await chooseClass('Klasse A');await checkCreate();
+ await chooseClass('Klasse A');
+ await click('#assessment-points-btn');await until(visible('#assessment-points'));await settle();
+ const points=await evaluate(`Array.from(document.querySelectorAll('#assessment-points tbody tr'),r=>Array.from(r.cells,c=>c.textContent.trim()))`);
+ assert.equal(points.length,2);
+ assert.match(points[0][1],/4 · 6/);
+ assert.deepEqual(points[0].slice(2),['2','5.00']);
+ assert.deepEqual(points[1].slice(1),['–','0','–']);
+ await shot('assessment-points');await backTo(addButton);await checkCreate();
  assert.equal(online.size,1);const remote=[...online.values()][0];
  await click('[data-round-id]');await until(`!!document.getElementById('assessment-invitation-btn')`);await settle();
  assert.equal(await evaluate(visible(addButton)),false,'The plus is only available in the overview');
  await click('#assessment-invitation-btn');await until(`notify.getActive().some(n=>n.text==='Einladungslink kopiert.')`);const link=`https://assessment-ui.invalid/app/services/repetierer/?round=${remote.id}`;
  assert.equal(await clipboard.readText(),link,'Clipboard contains only the invitation URL');
+ await click('#assessment-personal-btn');await until(visible('#personal-copy'));await settle();
+ assert.equal(await evaluate("document.querySelector('#personal-send').disabled"),true);
+ await click('#personal-copy');await settle();
+ const exported=JSON.parse(await clipboard.readText());
+ assert.deepEqual(exported.recipients.map(r=>r.name),['Anna Beispiel','Max Beispiel']);
+ assert.equal(exported.version,1);
+ assert.deepEqual(exported.recipients.map(r=>crypto.createHash('sha256').update(new URLSearchParams(new URL(r.link).hash.slice(1)).get('invite')).digest('hex')),remote.hashes);
+ assert.equal(JSON.stringify(exported).includes('email'),false);
+ await backTo('#assessment-invitation-btn');
  const logCopy=await evaluate(`require('electron').ipcRenderer.invoke('copy-log-text','Fixture log')`);assert.equal(logCopy.copied,true);assert.equal(await clipboard.readText(),'Fixture log','Log copying also uses the supported main-process clipboard');
 assert.equal(await evaluate(`!!document.querySelector('[data-copy],.assessment-invitation textarea')`),false);
  await evaluate(`notify.clear()`);await click('[data-teacher-index="1"]');await until(`!!document.querySelector('.teacher-assessment')`);await settle();
@@ -165,13 +196,23 @@ assert.equal(await evaluate(`!!document.querySelector('[data-copy],.assessment-i
  await click('#teacher-save-btn');await settle();await until(`notify.getActive().some(n=>n.text.includes('gespeichert'))`);await click('#assessment-back-btn');await settle();
  const persisted=()=>Object.values(Object.values(JSON.parse(fs.readFileSync(storage.getPaths().assessmentPath,'utf8')).workbooks)[0].classes).find(c=>c.name==='Klasse A').rounds[0];
  assert.equal(Object.values(persisted().assessments).filter(a=>a.teacherAnswers).length,1);assert.equal(Object.values(persisted().assessments).find(a=>a.teacherAnswers).teacherGrade,5.2,'Manual grade survives real IPC/store');
- const response=name=>({responseId:crypto.randomUUID(),roundId:remote.id,timestamp:new Date().toISOString(),name,email:name.startsWith('Anna')?'anna@example.ch':'max@example.ch',answers:Object.fromEntries(remote.criteria.map(c=>[c.id,4]))});
- remote.responses.push(response('Anna Beispiel'));await evaluate(`notify.clear()`);await click('#assessment-sync-btn');await settle();assert.equal(persisted().externalResponses.length,1);
+ const response=name=>({responseId:crypto.randomUUID(),roundId:remote.id,timestamp:new Date().toISOString(),name,email:name.startsWith('Anna')?'anna@sluz.ch':'max@sluz.ch',answers:Object.fromEntries(remote.criteria.map(c=>[c.id,4]))});
+ remote.responses.push({...response('Anna Beispiel'),name:'Persönliche Einladung',invitationHash:remote.hashes[0]});await evaluate(`notify.clear()`);await click('#assessment-sync-btn');await settle();assert.equal(persisted().externalResponses.length,1);
  await click('#assessment-close-round-btn');await until(`!!document.getElementById('assessment-reopen-round-btn')`);await settle();assert.equal(remote.closed,true);
  failReopen=true;await click('#assessment-reopen-round-btn');await until(`notify.getActive().some(n=>n.text.includes('unterstützt'))`);assert.equal(await evaluate(`document.getElementById('assessment-body').inert`),false,'API failures leave the page usable');assert.equal(remote.closed,true);
  failReopen=false;await evaluate(`notify.clear()`);await click('#assessment-reopen-round-btn');await until(`!!document.getElementById('assessment-close-round-btn')`);await settle();assert.equal(remote.closed,false);assert.equal(persisted().externalResponses.length,1);
  remote.responses.push(response('Max Beispiel'));await click('#assessment-sync-btn');await settle();assert.equal(persisted().externalResponses.length,2);
  await evaluate(`notify.clear()`);await click('#assessment-invitation-btn');await until(`notify.getActive().some(n=>n.text==='Einladungslink kopiert.')`);assert.equal(await clipboard.readText(),link,'Reopening keeps the same invitation URL');
+ await click('#assessment-personal-btn');await until(visible('#personal-send'));await settle();
+ assert.equal(await evaluate("document.querySelector('#personal-send').disabled"),false);
+ await shot('assessment-personal');
+ await click('#personal-send');await until(visible('#question-button1'));await pause(300);await click('#question-button1');await settle();
+ assert.equal(testMail.length,0);
+ await click('#personal-send');await until(visible('#question-button2'));await pause(300);await click('#question-button2');
+ await until("document.querySelector('#personal-send')?.disabled && document.querySelectorAll('#assessment-personal tbody tr').length===2");await settle();
+ assert.deepEqual(testMail.map(m=>m.to),['anna@sluz.ch','max@sluz.ch']);
+ for(const [i,m] of testMail.entries())assert.ok(m.text.includes(exported.recipients[i].link+'&email='+encodeURIComponent(m.to)));
+ await backTo('#assessment-invitation-btn');
  holdSync=true;await click('#assessment-sync-btn');await until(`document.getElementById('assessment-body').inert`);
  await click('#drawer-toggle');await pause(650);await click('#repetition-nav-btn');await until(`document.getElementById('assessment-view').classList.contains('update-hidden') && !document.getElementById('content').dataset.pageMotion`);
  assert.equal(typeof releaseSync,'function');holdSync=false;releaseSync();await pause(600);

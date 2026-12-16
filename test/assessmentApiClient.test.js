@@ -29,7 +29,7 @@ function validResponse(overrides = {}) {
 		timestamp: '2026-09-04T10:00:00.000Z',
 		roundId: 'assessment-3a-hs-abc123',
 		name: 'Anna Müller',
-		email: 'anna@example.ch',
+		email: 'anna@sluz.ch',
 		answers: answers(4),
 		additionalQuality: 'Spezifisches Fachwissen',
 		comment: 'Kommentar'

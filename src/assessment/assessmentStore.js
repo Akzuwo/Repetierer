@@ -269,11 +269,15 @@ function rebuildStudentResponses(classRecord, round) {
 	for (const response of selected) {
 		const responseId = getResponseId(response);
 		const manualStudentId = round.responseAssignments[responseId];
-		const match = manualStudentId ? { status: 'matched', studentId: manualStudentId, method: 'manual' } : matchResponse(response, classRecord.students);
+		const invited = response.invitationHash && round.invitationStudents?.[response.invitationHash];
+		const match = manualStudentId ? { status: 'matched', studentId: manualStudentId, method: 'manual' }
+			: response.invitationHash ? { status: invited ? 'matched' : 'unmatched', studentId: invited, method: 'invitation' }
+			: matchResponse(response, classRecord.students);
 		if (match.status !== 'matched' || !classRecord.students.some(student => student.id === match.studentId)) {
 			unmatched.push(Object.assign({}, response, { candidateIds: match.candidateIds || [] }));
 			continue;
 		}
+		if (invited) response.name = classRecord.students.find(s=>s.id===invited)?.name || response.name;
 		applyStudentResponse(classRecord, round, match.studentId, response, match.method);
 	}
 	round.unmatchedResponses = unmatched;
@@ -408,6 +412,7 @@ function migrateResponses(round, classRecord) {
 
 function normalizeStoredResponse(response, externalRoundId) {
 	return {
+		...(response.invitationHash ? {invitationHash:response.invitationHash} : {}),
 		externalResponseId: getResponseId(response),
 		timestamp: response.timestamp || response.lastSubmittedTime || response.submittedAt || response.createTime || null,
 		externalRoundId,

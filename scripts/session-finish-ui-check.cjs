@@ -14,7 +14,7 @@ if(!app){
 const profile=process.env.REPETIERER_CLOSE_TEST_PROFILE,mode=process.env.REPETIERER_CLOSE_TEST_MODE;
 app.setPath('userData',profile);
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));let win,store,program,paths;
-const evaluate=async code=>{try{return await win.webContents.executeJavaScript(code,true);}catch(error){console.error('Renderer check failed:',code);throw error;}};
+const evaluate=async code=>{try{return await require('./isolated-renderer.cjs').evaluate(win,code,true);}catch(error){console.error('Renderer check failed:',code);throw error;}};
 async function until(code){for(let i=0;i<350;i++){if(await evaluate(code))return;await pause(50);}throw new Error('Timeout: '+code);}
 async function click(selector){
  const point=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e||!e.checkVisibility())throw new Error('Not visible: '+${JSON.stringify(selector)});const r=e.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);
@@ -79,7 +79,7 @@ async function main(){
  require('../src/jokerDates').migrateWorksheet(sheet);
  const file=path.join(profile,'fixture.xlsx');await book.xlsx.writeFile(file);
  const storage=require('../src/storage');paths=storage.getPaths();storage.saveExcelFilePath(file);storage.saveAppSettings({visualEffectsEnabled:false});
- require('../app');await app.whenReady();
+ require('./isolated-renderer.cjs').useForApp(); require('../app');await app.whenReady();
  session.defaultSession.webRequest.onBeforeRequest((details,callback)=>callback({cancel:/^https?:/.test(details.url)}));
  for(let i=0;i<300;i++){win=BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('/public/index.html'));if(win)break;await pause(50);}
  assert(win,'Main window');win.show();win.focus();

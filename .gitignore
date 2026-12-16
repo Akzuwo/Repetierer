@@ -135,6 +135,9 @@ importer-samples/
 # Local Kristall material diagnostics
 .kristall-check/
 
+# Generated Electron preload bundles
+/public/preloads/
+
 # Local template authoring and original preservation
 .joker-date-work/
 

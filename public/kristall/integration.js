@@ -120,7 +120,7 @@ function initKristall() {
     document.querySelectorAll('.toggle-input').forEach(toggle);
     document.querySelectorAll('input[type="range"]').forEach(range);
     document.querySelectorAll(controlSelector).forEach(element => {
-      if (element.classList.contains('liquid-select-native') || element.classList.contains('action-button') || element.closest('#settings-navdock') && element.matches('button[data-category]')) return;
+      if (element.matches('.liquid-select-native, .action-button, .backup-item') || element.closest('#settings-navdock') && element.matches('button[data-category]')) return;
       if (element.closest('#excel-editor-list') || element.matches('#excel-editor-name, #excel-editor-joker, #excel-editor-add-btn')) return;
       if (element.matches('.page-back-link, .dossier-export-choice, .assessment-student-row, #homework-grade-input, #grade-input, #ai-input, #ai-send-btn, #ai-info-btn, #participation-summary-btn, #settings-back-btn, #excel-editor-close-btn, .modal-close-action') || element.closest('#title-bar, #drawer, .session-tabs, .drawer-tabs, .settings-scope-tabs')) return;
       mark(element, element.matches('.ico, .help-button, .history-btn') ? 'circle' : 'pill');

@@ -1,5 +1,5 @@
 const crypto=require('node:crypto');
-const {isValidEmail}=require('./assessment/matching');
+const {isSluzEmail}=require('./assessment/matching');
 const {sanitizeMailError}=require('./assessment/assessmentDelivery');
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const identity=record=>JSON.stringify([record.className,record.id,record.name]);
@@ -26,7 +26,7 @@ function createDossierMail({load,requireContext,readConfig,createMailer,renderPd
       records=records.filter(d=>retry.identities.includes(identity(d)));
       if(records.length!==retry.identities.length)throw new Error('Die Schülerzuordnung hat sich geändert. Bitte die Schülerakten erneut öffnen.');
     }
-    const missing=records.filter(d=>!isValidEmail(d.email)||d.email.length>254||/[<>,;:"\\\r\n]/.test(d.email));
+    const missing=records.filter(d=>!isSluzEmail(d.email)||d.email.length>254||/[<>,;:"\\\r\n]/.test(d.email));
     const token=missing.length?null:remember(plans,{args:{...args},hash:digest(records),identities:records.map(identity)});
     return {token,recipients:records.map(d=>({name:d.name,className:d.className,email:d.email})),missing:missing.map(d=>({name:d.name,className:d.className}))};
   }

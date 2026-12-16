@@ -1,4 +1,4 @@
-const {normalizeEmail,isValidEmail}=require('./matching');
+const {normalizeEmail,isSluzEmail}=require('./matching');
 const timestamp=value=>Number.isFinite(Date.parse(value))?Date.parse(value):0;
 const responseKey=(roundId,response)=>`${roundId}:${response.externalResponseId||response.responseId||''}:${response.timestamp||response.submittedAt||''}:${normalizeEmail(response.email||response.studentEmail)}`;
 
@@ -16,7 +16,7 @@ function initializeContact(student,classRecord){
 }
 function recordSubmission(student,roundId,response){
   const email=normalizeEmail(response.email||response.studentEmail);
-  if(!isValidEmail(email))return;
+  if(!isSluzEmail(email))return;
   const key=responseKey(roundId,response);
   if(student.emailHistory.some(entry=>entry.key===key))return;
   const submittedAt=response.timestamp||response.submittedAt||null;
@@ -25,7 +25,7 @@ function recordSubmission(student,roundId,response){
   if(timestamp(submittedAt)>=latest)student.email=email;
 }
 function setManualEmail(student,email){
-  if(typeof email!=='string'||email.length>254||!isValidEmail(email)||/[<>,;:"\\\r\n]/.test(email))throw new Error('Bitte eine gültige einzelne E-Mail-Adresse eingeben.');
+  if(typeof email!=='string'||email.length>254||!isSluzEmail(email)||/[<>,;:"\\\r\n]/.test(email))throw new Error('Bitte eine gültige einzelne E-Mail-Adresse mit @sluz.ch eingeben.');
   const normalized=normalizeEmail(email);
   if(normalized!==student.email){student.emailHistory.push({email:normalized,source:'manual',changedAt:new Date().toISOString()});student.email=normalized;}
 }
@@ -33,6 +33,8 @@ function publicStudent(student){const {emailHistory,...visible}=student;return v
 function publicRound(round,students){
   const visible=JSON.parse(JSON.stringify(round));
   delete visible.externalResponses;
+  delete visible.invitationStudents;
+  delete visible.invitationDelivery;
   delete visible.preferredResponseIds;
   const replacements=new Map();
   for(const student of students){

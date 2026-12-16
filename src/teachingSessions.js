@@ -1,5 +1,5 @@
 const fs = require('fs');
-const path = require('path');
+const { writeJson } = require('./atomicFile');
 
 const MIN_VISITED_SESSIONS = 2;
 const MIN_PARTICIPATION_RATINGS = 3;
@@ -16,8 +16,13 @@ function createTeachingSessionStore(filePath) {
 	}
 
 	function writeData(data) {
-		fs.mkdirSync(path.dirname(filePath), { recursive: true });
-		fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+		writeJson(filePath, data);
+	}
+
+	function changeParticipation(entry, undone) {
+		const data = readData();
+		require('./participationHistory').setParticipationUndone(data.sessions, entry, undone);
+		writeData(data);
 	}
 
 	function getActiveSession() {
@@ -83,6 +88,7 @@ function createTeachingSessionStore(filePath) {
 			if (!entry || !entry.personName) return false;
 			session.repetitionEntries.push({
 				id: createId(),
+				repetitionId: entry.repetitionId,
 				studentId: entry.personId,
 				studentName: entry.personName,
 				type: entry.type || 'grade',
@@ -94,12 +100,11 @@ function createTeachingSessionStore(filePath) {
 		});
 	}
 
- function setHomeworkUndone(homeworkId,undone) {
-  if(!homeworkId)return;
-  const data=readData();let changed=false;
-  for(const session of data.sessions)for(const entry of session.homeworkEntries||[])if(entry.homeworkId===homeworkId){entry.undone=undone;changed=true;}
-  if(changed)writeData(data);
- }
+	function setEntryUndone(entry, undone) {
+		if (!entry.homeworkId && !entry.repetitionId) return;
+		const data = readData();
+		if (markEntriesUndone(data.sessions, [entry], undone)) writeData(data);
+	}
 
  function addHomework(sessionId,entry) {
   return updateSession(sessionId,session=>{
@@ -157,7 +162,22 @@ function createTeachingSessionStore(filePath) {
 		})).sort((a, b) => a.studentName.localeCompare(b.studentName, 'de'));
 	}
 
-	return { setHomeworkUndone, addHomework, readData, getActiveSession, startSession, endSession, addParticipation, addRepetition, getParticipationSummary };
+	return { changeParticipation, setEntryUndone, addHomework, readData, getActiveSession, startSession, endSession, addParticipation, addRepetition, getParticipationSummary };
+}
+
+function markEntriesUndone(sessions, entries, undone) {
+	const homework = new Set(entries.map(entry => entry.homeworkId).filter(Boolean));
+	const repetitions = new Set(entries.map(entry => entry.repetitionId).filter(Boolean));
+	let changed = false;
+	for (const session of sessions) {
+		for (const entry of session.homeworkEntries || []) {
+			if (homework.has(entry.homeworkId)) { entry.undone = undone; changed = true; }
+		}
+		for (const entry of session.repetitionEntries || []) {
+			if (repetitions.has(entry.repetitionId)) { entry.undone = undone; changed = true; }
+		}
+	}
+	return changed;
 }
 
 function createSummaryRow(className, person) {
@@ -176,4 +196,4 @@ function createId() {
 	return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-module.exports = { createTeachingSessionStore, MIN_VISITED_SESSIONS, MIN_PARTICIPATION_RATINGS };
+module.exports = { createTeachingSessionStore, markEntriesUndone, MIN_VISITED_SESSIONS, MIN_PARTICIPATION_RATINGS };

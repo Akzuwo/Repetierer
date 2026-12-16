@@ -72,6 +72,7 @@ const autoSyncErrors = new Set();
 ipcRenderer.on('assessment:auto-synced', async (_event,payload) => {
 	if(!selectedClass || payload.className!==selectedClass || elements.view.classList.contains('update-hidden'))return;
 	autoSyncErrors.delete(`${payload.filePath}:${payload.roundId}`);
+	if (elements.body.querySelector('#assessment-points, #assessment-personal')) return;
 	if(roundView?.round.id===payload.roundId && (!roundView.filePath || roundView.filePath===payload.filePath)) {
 		if(busy)return;
 		roundView=payload.view;
@@ -110,7 +111,9 @@ elements.classList.addEventListener('click', event => {
 });
 elements.back.addEventListener('click', () => {
 	if (busy) return;
-	if (elements.body.querySelector('.teacher-assessment')) renderRound();
+	if (elements.body.querySelector('#assessment-points')) loadOverview();
+	else if (elements.body.querySelector('#assessment-personal')) { viewRequest++; renderRound(); }
+	else if (elements.body.querySelector('.teacher-assessment')) renderRound();
 	else if (roundView) loadOverview();
 	else assessmentMotion.pageChange(() => showClassPicker(selectedClass));
 });
@@ -269,10 +272,100 @@ function renderOverview(animate = true) {
 			<span class="assessment-round-counts"><b>${round.selfCount}/${round.studentCount}</b> Selbst · <b>${round.teacherCount}/${round.studentCount}</b> Lehrer · <b>${round.sentCount}/${round.studentCount}</b> Versand</span>
 		</button>`).join('');
 	elements.body.innerHTML = `
+		<div class="assessment-toolbar"><button type="button" class="btn-2" id="assessment-points-btn">Mündliche Punkte</button></div>
 		<section class="assessment-round-list" aria-label="Beurteilungsrunden">
 			${rounds || '<p class="assessment-empty">Für diese Klasse gibt es noch keine Beurteilungsrunde.</p>'}
 		</section>`;
+	document.getElementById('assessment-points-btn').onclick = () => openClassDetail(false);
 	elements.body.querySelectorAll('[data-round-id]').forEach(button => button.addEventListener('click', () => openRound(button.dataset.roundId)));
+}
+
+async function openClassDetail(personal) {
+	if (busy) return;
+	const request = ++viewRequest;
+	const args = {className:selectedClass, roundId:roundView?.round.id};
+	setBusy(true, personal ? 'Persönliche Links werden erstellt …' : 'Mündliche Punkte werden geladen …');
+	try {
+		const data = await invoke(personal ? 'assessment:personal-links' : 'assessment:points', args);
+		if (request !== viewRequest || elements.view.classList.contains('update-hidden')) return;
+		assessmentMotion.pageChange(() => {
+			if (request !== viewRequest) return;
+			elements.body.scrollTop = 0;
+			toggle(elements.addRound, false);
+			if (personal) renderPersonalLinks(data, args);
+			else renderClassPoints(data);
+			elements.heading.focus({preventScroll:true});
+		});
+	} catch (error) {
+		if (request === viewRequest) showNotice(error.message, 'error');
+	} finally {
+		if (request === viewRequest) setBusy(false);
+	}
+}
+
+function renderClassPoints(students) {
+	elements.heading.textContent = selectedClass + ' · Mündliche Punkte';
+	const date = new Intl.DateTimeFormat('de-CH', {day:'2-digit',month:'2-digit',year:'2-digit'});
+	const rows = students.map(student => {
+		const sessions = new Map();
+		for (const entry of student.entries) {
+			if (!sessions.has(entry.sessionDate)) sessions.set(entry.sessionDate, []);
+			sessions.get(entry.sessionDate).push(entry.points);
+		}
+		const values = [...sessions].sort(([a],[b]) => Date.parse(b) - Date.parse(a)).map(([day,points]) =>
+			`<span class="points-session"><time>${Number.isFinite(Date.parse(day)) ? date.format(new Date(day)) : 'Ohne Datum'}</time> ${points.map(escapeHtml).join(' · ')}</span>`);
+		return `<tr><th scope="row">${escapeHtml(student.studentName)}</th>
+			<td><div class="points-values">${values.join('') || '–'}</div></td>
+			<td>${student.ratingCount}</td><td>${student.ratingCount ? student.averagePoints.toFixed(2) : '–'}</td></tr>`;
+	}).join('');
+	elements.body.innerHTML = `<table id="assessment-points" class="assessment-class-table">
+		<thead><tr><th>Name</th><th>Punkte pro Unterrichtsstunde</th><th>Anzahl</th><th>Ø Punkte</th></tr></thead>
+		<tbody>${rows}</tbody></table>`;
+}
+
+function renderPersonalLinks(data, args) {
+	elements.heading.textContent = selectedClass + ' · Persönliche Links';
+	const status = {sent:'Gesendet', failed:'Fehlgeschlagen', uncertain:'Versand unklar', sending:'Versand unklar', pending:'Offen'};
+	const rows = data.rows.map(row => `<tr><th scope="row">${escapeHtml(row.name)}</th>
+		<td><input type="text" readonly aria-label="Link für ${escapeAttribute(row.name)}" value="${escapeAttribute(row.link)}"></td>
+		<td>${escapeHtml(row.email || '–')}${row.issue ? '<small>' + escapeHtml(row.issue) + '</small>' : ''}</td>
+		<td>${status[row.status] || '–'}</td></tr>`).join('');
+	const hint = data.rows.some(row=>row.issue) ? 'Für den Direktversand braucht jede Person eine eigene SLUZ-Adresse. Du kannst sie in der Schülerakte ergänzen.'
+		: !brevoState.configured ? 'Für den Direktversand bitte den E-Mail-Versand in den Einstellungen einrichten.'
+		: 'Jede Person erhält nur ihren eigenen Link. Bereits verschickte und unklare Sendungen werden übersprungen.';
+	elements.body.innerHTML = `<section id="assessment-personal">
+		<h3>${escapeHtml(roundView.round.title)}</h3>
+		<div class="assessment-toolbar">
+			<button type="button" class="btn-2" id="personal-copy">Liste als JSON kopieren</button>
+			<button type="button" class="btn-1" id="personal-send" ${data.canSend && brevoState.configured ? '' : 'disabled'}>Links per E-Mail senden (${data.pending})</button>
+		</div><p>${escapeHtml(hint)}</p>
+		<table class="assessment-class-table"><thead><tr><th>Name</th><th>Persönlicher Link</th><th>SLUZ-Adresse</th><th>Direktversand</th></tr></thead>
+		<tbody>${rows}</tbody></table></section>`;
+	elements.body.querySelectorAll('input[readonly]').forEach(input=>input.onfocus=()=>input.select());
+	const request = viewRequest;
+	const perform = async send => {
+		if (busy || request !== viewRequest || decisionPending) return;
+		if (send) {
+			decisionPending = true;
+			try {
+				const answer = await questions.askQuestion({title:'Persönliche Links versenden?',
+					content:`${data.pending} einzelne E-Mails zur Runde «${roundView.round.title}» an die angezeigten SLUZ-Adressen senden?`,
+					buttons:['Abbrechen','Links senden'],highlight:2,focus:1});
+				if (answer.action !== 'button2' || request !== viewRequest || !document.getElementById('assessment-personal')) return;
+			} finally { decisionPending = false; }
+		}
+		setBusy(true,send ? 'Einladungen werden verschickt …' : 'Liste wird kopiert …');
+		try {
+			const response = await invoke(send ? 'assessment:send-invitations' : 'assessment:copy-personal-links', {...args,revision:data.revision});
+			if (!send) return showNotice('Namen und Links als JSON kopiert.', 'success');
+			if (request === viewRequest) renderPersonalLinks(response.view,args);
+			const {sent,failed,uncertain} = response.result;
+			showNotice(`${sent} gesendet, ${failed} fehlgeschlagen, ${uncertain} unklar.`, failed || uncertain ? 'warning' : 'success');
+		} catch (error) { showNotice(error.message, 'error'); }
+		finally { if (request === viewRequest) setBusy(false); }
+	};
+	document.getElementById('personal-copy').onclick = () => perform(false);
+	document.getElementById('personal-send').onclick = () => perform(true);
 }
 
 function openCreateDialog() {
@@ -389,6 +482,7 @@ function renderRound(background = false) {
 		<div class="assessment-toolbar">
 			<button class="btn-1${assessmentConfigured ? '' : ' disabled'}" id="assessment-sync-btn" title="${assessmentConfigured ? '' : 'Konfiguration für Mündliche Mitarbeit fehlt'}">Antworten aktualisieren</button>
 			<button class="btn-2${invitation?.url ? '' : ' disabled'}" id="assessment-invitation-btn" ${invitation?.url ? '' : 'disabled'}>Einladungslink kopieren</button>
+			${assessmentConfigured && round.cloudStatus === 'open' ? '<button type="button" class="btn-2" id="assessment-personal-btn">Persönliche Links</button>' : ''}
 			<button class="btn-1" id="assessment-teacher-btn">Beurteilungen öffnen</button>
 			<button class="btn-2${deliveryValidation.valid && brevoState.configured ? '' : ' disabled'}" id="assessment-send-btn" title="${escapeAttribute(invalidHint)}">Klassensatz versenden</button>
 			${summary.failedCount ? '<button class="btn-2" id="assessment-retry-btn">Fehlgeschlagene erneut senden</button>' : ''}
@@ -403,6 +497,7 @@ function renderRound(background = false) {
 		${unmatched ? `<section class="assessment-unmatched"><h3>Manuelle Zuordnung erforderlich</h3>${unmatched}</section>` : ''}
 		<section class="assessment-roster"><h3>Klassenübersicht</h3>${studentRows}</section>
 		`;
+	document.getElementById('assessment-personal-btn')?.addEventListener('click', () => openClassDetail(true));
 	const sync = document.getElementById('assessment-sync-btn');
 	if (sync && assessmentConfigured) sync.addEventListener('click', () => runRoundAction('assessment:sync-responses'));
 	document.getElementById('assessment-teacher-btn').addEventListener('click', () => openTeacher(0));

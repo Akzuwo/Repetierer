@@ -2,6 +2,7 @@ const {normalizeDuration: normalizeNotificationDuration} = require('./notificati
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { writeFile, writeJson } = require('./atomicFile');
 
 const defaultAppSettings = {
 	theme: 'midnight',
@@ -52,22 +53,12 @@ function readJson(filePath, fallback) {
 	}
 }
 
-function writeJson(filePath, data) {
-	ensureStorageDir();
-	fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
-}
-
 function getSettings() {
 	return readJson(getPaths().settingsPath, {});
 }
 
 function saveSettings(settings) {
-	ensureStorageDir();
-	const target=getPaths().settingsPath,temporary=`${target}.${process.pid}.tmp`;
-	try{
-		fs.writeFileSync(temporary,JSON.stringify(Object.assign({},getSettings(),settings),null,2),{encoding:'utf8',mode:0o600});
-		fs.renameSync(temporary,target);
-	}finally{if(fs.existsSync(temporary))fs.unlinkSync(temporary);}
+	writeJson(getPaths().settingsPath, Object.assign({}, getSettings(), settings));
 }
 
 function getLastShownUpdateVersion() {
@@ -242,14 +233,42 @@ function getBackup() {
 	return backup;
 }
 
-function getBackupPreview(limit) {
+function getBackupPreview(limit, sessions = []) {
 	const backup = getBackup();
+	const entries = require('./participationHistory').mergeHistory(backup.entries, sessions);
 	const entryLimit = Number.isInteger(limit) && limit > 0 ? limit : MAX_BACKUP_PREVIEW_ENTRIES;
 	return {
-		entries: backup.entries.slice(-entryLimit),
+		entries: entries.slice(-entryLimit),
 		pendingExcelEntries: backup.pendingExcelEntries,
-		totalEntries: backup.entries.length
+		totalEntries: entries.length
 	};
+}
+
+// Keep the last 100 versions in the profile, outside the JSON sent to the renderer.
+// An extra slot lets us commit the new version before reusing an older one.
+function versionPath(slot) {
+	if (!Number.isInteger(slot) || slot < 0 || slot > MAX_BACKUP_PREVIEW_ENTRIES) throw new Error('Ungültige Backup-Version.');
+	return path.join(getPaths().storageDir, 'backup-versions', `stand-${slot}.xlsx`);
+}
+
+function captureWorkbook(backup, entry) {
+	delete entry.snapshot; // Redo must never reuse the previous version.
+	if (!entry.excelWriteSucceeded || !entry.filePath) return;
+	const file = getFileIdentifier(entry.filePath);
+	if (backup.pendingExcelEntries.some(item => !item.filePath || getFileIdentifier(item.filePath) === file)) return;
+	const versions = backup.entries.filter(item => item.snapshot);
+	const used = new Set(versions.map(item => item.snapshot.slot));
+	let slot = 0;
+	while (used.has(slot)) slot++;
+	try {
+		const bytes = fs.readFileSync(entry.filePath);
+		writeFile(versionPath(slot), bytes);
+		entry.snapshot = { slot, sha256: require('node:crypto').createHash('sha256').update(bytes).digest('hex') };
+		if (versions.length >= MAX_BACKUP_PREVIEW_ENTRIES) delete versions[0].snapshot;
+	} catch (error) {
+		// Keep the confirmed journal entry even if the profile cannot hold another XLSX.
+		logEvent('Dateistand konnte nicht gesichert werden', { code: error.code });
+	}
 }
 
 function addBackupEntry(entry) {
@@ -259,6 +278,7 @@ function addBackupEntry(entry) {
 		createdAt: new Date().toISOString()
 	});
 	backup.entries.push(backupEntry);
+	captureWorkbook(backup, backupEntry);
 	writeJson(getPaths().backupPath, backup);
 	return backupEntry;
 }
@@ -287,10 +307,24 @@ function removePendingExcelEntries(ids) {
 }
 
 function markPendingExcelApplied(ids) {
- const backup=getBackup(),applied=new Set(ids),entries=backup.pendingExcelEntries.filter(entry=>applied.has(entry.id));
- const backupIds=new Set(entries.map(entry=>entry.backupEntryId));
- for(const entry of backup.entries)if(backupIds.has(entry.id)){entry.excelWriteSucceeded=true;delete entry.excelWriteReason;delete entry.excelWriteError;}
- writeJson(getPaths().backupPath,backup);return backupIds;
+	const backup = getBackup(), applied = new Set(ids);
+	const entries = backup.pendingExcelEntries.filter(entry => applied.has(entry.id));
+	const backupIds = new Set(entries.map(entry => entry.backupEntryId));
+	backup.pendingExcelEntries = backup.pendingExcelEntries.filter(entry => !applied.has(entry.id));
+	for (const entry of backup.entries) {
+		if (!backupIds.has(entry.id)) continue;
+		entry.excelWriteSucceeded = true;
+		delete entry.excelWriteReason;
+		delete entry.excelWriteError;
+	}
+	// A batch produces one file. Only the last confirmed change can own that version.
+	const file = getFileIdentifier(entries.at(-1)?.filePath);
+	if (file) {
+		const last = backup.entries.findLast(entry => entry.excelWriteSucceeded && getFileIdentifier(entry.filePath) === file);
+		if (last && backupIds.has(last.id)) captureWorkbook(backup, last);
+	}
+	writeJson(getPaths().backupPath, backup);
+	return backupIds;
 }
 
 function removeBackupEntries(ids) {
@@ -336,6 +370,7 @@ function getLogs() {
 }
 
 module.exports = {
+	versionPath,
  getFileIdentifier,
  markPendingExcelApplied,
  getClassSettings,saveScopedSettings,CLASS_SETTING_KEYS,GLOBAL_SETTING_KEYS,

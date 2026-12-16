@@ -53,16 +53,25 @@ if (process.platform === 'win32') {
 	app.setAppUserModelId('net.srpnt3.repetierer');
 }
 
-function getWindowPreferences() {
+const preloadDirectory = app.isPackaged ? path.join(__dirname, 'public', 'preloads') : require('./scripts/build-preloads.cjs').build();
+function getWindowPreferences(page) {
 	return {
-		nodeIntegration: true,
-		contextIsolation: false,
+		preload: path.join(preloadDirectory, page + '.cjs'),
+		nodeIntegration: false,
+		contextIsolation: true,
+		sandbox: true,
 		spellcheck: false,
 		devTools: isDebugMode,
 		additionalArguments: isDebugMode ? ['--repetierer-debug'] : [],
 		offscreen: !app.isPackaged && process.env.REPETIERER_UI_TEST === '1',
 		backgroundThrottling: true
 	};
+}
+
+function restrictNavigation(win) {
+	win.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+	win.webContents.on('will-navigate', event => event.preventDefault());
+	win.webContents.on('will-attach-webview', event => event.preventDefault());
 }
 
 function createSplashWindow() {
@@ -75,10 +84,11 @@ function createSplashWindow() {
 		frame: false,
 		center: true,
 		icon: path.join(__dirname, 'public', 'icons', 'icon.ico'),
-		webPreferences: getWindowPreferences(),
+		webPreferences: getWindowPreferences('splash'),
 	});
 
 	console.log('Splash erstellt');
+	restrictNavigation(splashWindow);
 	splashWindow.loadFile(path.join(__dirname, 'public', 'splash.html'));
 	splashWindow.on('closed', () => {
 		splashWindow = null;
@@ -98,13 +108,14 @@ function createMainWindow() {
 		center: true,
 		show: false,
 		icon: path.join(__dirname, 'public', 'icons', 'icon.ico'),
-		webPreferences: getWindowPreferences(),
+		webPreferences: getWindowPreferences('index'),
 	});
 
 	closeGuard.attach(mainWindow);
     crashHandler.attach(mainWindow);
 	require('./src/notifications').registerWindow(mainWindow);
 	console.log('MainWindow erstellt');
+	restrictNavigation(mainWindow);
 	mainWindow.loadFile(path.join(__dirname, 'public', 'index.html'));
 	mainWindow.once('ready-to-show', () => {
 		if (!mainWindow || mainWindow.isDestroyed()) return;

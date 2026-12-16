@@ -7,7 +7,7 @@ source+='\n'+fs.readFileSync(path.join(__dirname,'manual-audit-extra.js'),'utf8'
 source+=`\nasync function supplementOnly(){
  await app.whenReady();
  const old=JSON.parse(fs.readFileSync(path.join(output,'manifest.json')));auditEntries=old.entries;old.modalCoverage.forEach(id=>auditCovered.add(id));
- win=new BrowserWindow({width:1100,height:800,frame:false,show:false,webPreferences:{nodeIntegration:true,contextIsolation:false,offscreen:true,backgroundThrottling:false}});
+ win=new BrowserWindow({width:1100,height:800,frame:false,show:false,webPreferences:{...require('./isolated-renderer.cjs').preferences('index'),offscreen:true,backgroundThrottling:false}});
  await win.loadFile(path.join(__dirname,'..','public','index.html'));await pause(1200);
  win.webContents.send('classes',['L23a','M24b'],'Unterricht.xlsx');await pause(100);
  await click('assessment-nav-btn');await waitFor("document.getElementById('assessment-class-list').checkVisibility() && !document.getElementById('content').dataset.pageMotion");await shot('beurteilungen-ohne-klassenauswahl');
@@ -36,7 +36,7 @@ source+=`\nasync function supplementOnly(){
  await evaluate("(()=>{for(const id of ['boost-never-selected-setting','wiggers-rule-setting','extra-joker-setting']){const e=document.getElementById(id);if(e.checked)e.click();}})()");await shot('einstellungen-optionen-ausgeschaltet');
  await evaluate("(()=>{for(const id of ['boost-never-selected-setting','wiggers-rule-setting','extra-joker-setting']){const e=document.getElementById(id);if(!e.checked)e.click();}})()");await shot('einstellungen-optionen-eingeschaltet');
  await cleanAudit();await eventShot('abwesenheiten-markiert','absence-persons-data',students);await evaluate("document.querySelector('#absence-list input').click()");await shot('abwesenheiten-person-markiert');
- const mainWin=win;const splash=new BrowserWindow({width:560,height:260,frame:false,show:false,transparent:true,webPreferences:{nodeIntegration:true,contextIsolation:false,offscreen:true,backgroundThrottling:false}});
+ const mainWin=win;const splash=new BrowserWindow({width:560,height:260,frame:false,show:false,transparent:true,webPreferences:{...require('./isolated-renderer.cjs').preferences('splash'),offscreen:true,backgroundThrottling:false}});
  await splash.loadFile(path.join(__dirname,'..','public','splash.html'));const started=Date.now();
  for(const [name,at] of [['intro-start',60],['intro-linien',1800],['intro-fuellung',4300],['intro-logo',5600]]){await pause(Math.max(0,at-(Date.now()-started)));await saveImage(name,await splash.webContents.capturePage(),{surface:'splash'});}splash.destroy();win=mainWin;
  await finishAudit();

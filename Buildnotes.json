@@ -53,6 +53,19 @@
       "Beim Beenden einer Session und Schliessen der App sind beide Schaltflächen gleich gross. Die Beenden-Aktion ist kräftig rot mit weisser Schrift und leuchtet beim Überfahren mit der Maus.",
       "diverse kleine UI/UX Verbesserungen"
     ]
+  },
+  "7.2.0": {
+    "title": "Mündliche Punkte, persönliche Selbstbeurteilungen und Backups",
+    "changes": [
+      "Im Protokoll lässt sich unter «Backup anzeigen» per Rechtsklick ein früherer Stand wiederherstellen.",
+      "Mündliche Punkte sind im Protokoll sichtbar und lassen sich rückgängig machen und wiederherstellen.",
+      "Die neue Klassenübersicht zeigt für jede Person alle mündlichen Punkte nach Unterrichtsstunde, die Anzahl der Bewertungen und den Durchschnitt.",
+      "Für jede Selbstbeurteilungsrunde lassen sich persönliche Links erstellen und zusammen mit den Namen als JSON für ein externes Versandtool kopieren.",
+      "Für Selbstbeurteilungen und den Versand an Schüler sind nur Adressen mit @sluz.ch zulässig. Persönliche Links können die Schuladresse im Formular vorausfüllen.",
+      "Sobald für alle Personen der Klasse eindeutige SLUZ-Adressen hinterlegt sind, kann der Repetierer die persönlichen Links nach Bestätigung einzeln versenden.",
+      "Die API-Dokumentation enthält das Austauschformat und die Anleitung für das externe Versandtool.",
+      "Das Hauptfenster und der Startbildschirm von Electron laufen mit deaktivierter Node-Integration, Kontextisolierung und Sandbox.",
+      "Der Quellcode des Cloudflare Workers für die Selbstbeurteilung ist jetzt im öffentlichen Repository verfügbar."
+    ]
   }
-
 }

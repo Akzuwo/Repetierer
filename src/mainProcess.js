@@ -8,6 +8,7 @@ const { readReleaseNotesForVersion, stripReleaseNotesHeader } = require('./relea
 const { ANALYTICS_ENDPOINT, ANALYTICS_APP_ID, getAnalyticsApiKey } = require('./analyticsConfig.js');
 const { registerAssessmentHandlers } = require('./assessment/mainAssessment.js');
 const { createTeachingSessionStore } = require('./teachingSessions.js');
+const { participationEntry } = require('./participationHistory');
 const { createOllamaService } = require('./ai/ollamaService.js');
 const {createAiIntegration} = require('./ai/integration');
 const { createAiToolRegistry } = require('./ai/toolRegistry.js');
@@ -20,8 +21,9 @@ let programModule;
 let ExcelJSModule;
 let teachingSessionStore;
 let repetitionSaving=false;
+let restoringBackup=false;
 const sessionFinish=require('./sessionFinish').createSessionFinish({
- getSession:()=>getTeachingSessionStore().getActiveSession(),getSelection:()=>getProgram().getSelectedPerson(),isSaving:()=>repetitionSaving||homeworkBusy,
+ getSession:()=>getTeachingSessionStore().getActiveSession(),getSelection:()=>getProgram().getSelectedPerson(),isSaving:()=>repetitionSaving||homeworkBusy||restoringBackup,
  endSession:id=>getTeachingSessionStore().endSession(id),
  onEnded:session=>{getProgram().cancelRepetitionTiming();getProgram().setAbsences([],()=>{});logEvent('Unterrichts-Session beendet',{sessionId:session.id,className:session.className});}
 });
@@ -65,11 +67,11 @@ function getAiAssistant(sender) {
 			notifyWrite: (type, session) => {
 			if (type === 'participation') {
 				logEvent('Mitarbeit per lokaler KI erfasst', { sessionId: session.id });
-				sender.send('participation-entry-saved', session);
+				participationSaved(sender, session);
 			}
 			},
 			commitGrade: (classId, studentId, grade) => new Promise((resolve, reject) => {
-				if(repetitionSaving||homeworkBusy)return reject(new Error('Eine Bewertung wird bereits gespeichert.'));
+				if(repetitionSaving||homeworkBusy||restoringBackup)return reject(new Error('Eine Änderung wird bereits gespeichert.'));
 				repetitionSaving=true;
 				try{
 				const selected = getProgram().selectSpecificPerson(studentId);
@@ -331,7 +333,7 @@ ipcMain.on('add-participation-entry', (event, args) => {
 	const result = getTeachingSessionStore().addParticipation(active.id, args.studentId, args.points);
 	if (result.success) {
 		logEvent('Mitarbeit erfasst', { sessionId: active.id, studentId: args.studentId, points: args.points });
-		event.sender.send('participation-entry-saved', result.session);
+		participationSaved(event.sender, result.session);
 	} else {
 		event.sender.send('participation-entry-failed', result);
 	}
@@ -403,10 +405,12 @@ ipcMain.on('get-undo-status', (event, args) => {
 });
 
 ipcMain.on('undo-last-action', (event, args) => {
+	if (args === 'participation' && lastUndoEntry?.type !== 'participation') return;
 	undoLastAction(event);
 });
 
 ipcMain.on('redo-last-action', (event, args) => {
+	if (args === 'participation' && lastRedoEntry?.type !== 'participation') return;
 	redoLastAction(event);
 });
 
@@ -441,7 +445,7 @@ ipcMain.handle('homework:status',()=>{
  try{return getProgram().getHomeworkStatus();}catch(error){return {error:error.message};}
 });
 ipcMain.handle('homework:prepare',async(_event,fingerprint)=>{
- if(homeworkBusy||repetitionSaving)return {success:false,error:'Bitte warte, bis die laufende Aktion abgeschlossen ist.'};
+ if(homeworkBusy||repetitionSaving||restoringBackup)return {success:false,error:'Bitte warte, bis die laufende Aktion abgeschlossen ist.'};
  if(!getProgram().getCurrentSettings().homeworkEnabled)return {success:false,error:'Hausaufgaben sind deaktiviert.'};
  homeworkBusy=true;
  try{return await new Promise(resolve=>getProgram().migrateHomework(fingerprint,resolve));}finally{homeworkBusy=false;}
@@ -453,7 +457,7 @@ ipcMain.handle('homework:save',async(event,args)=>{
  const session=getTeachingSessionStore().getActiveSession();
  const identify=require('./storage').getFileIdentifier;
  if(session?.filePath && identify(session.filePath)!==identify(getProgram().getCurrentFilePath()))return {success:false,error:'Die Session gehört zu einer anderen Exceldatei. Bitte die Session beenden und für diese Datei neu starten.'};
- if(homeworkBusy || repetitionSaving || !session || session.id!==args?.sessionId || session.className!==getProgram().getCurrentClass() || !session.presentStudents.some(p=>p.id===args.personId) || !getProgram().getCurrentSettings().homeworkEnabled)return {success:false,error:'Bitte eine anwesende Person in der aktiven Session auswählen.'};
+ if(homeworkBusy || repetitionSaving || restoringBackup || !session || session.id!==args?.sessionId || session.className!==getProgram().getCurrentClass() || !session.presentStudents.some(p=>p.id===args.personId) || !getProgram().getCurrentSettings().homeworkEnabled)return {success:false,error:'Bitte eine anwesende Person in der aktiven Session auswählen.'};
  homeworkBusy=true;
  try {
   return await new Promise(resolve=>getProgram().saveHomework(args.personId,args.grade,entry=>{
@@ -469,7 +473,7 @@ ipcMain.handle('homework:save',async(event,args)=>{
 ipcMain.on('repetition-timing-start', (_event, token) => { getProgram().startRepetitionTiming(token); });
 ipcMain.on('repetition-timing-cancel', () => { getProgram().cancelRepetitionTiming(); });
 ipcMain.on('ok', (event, args) => {
- if(repetitionSaving||homeworkBusy)return;
+ if(repetitionSaving||homeworkBusy||restoringBackup)return;
  const selection=getProgram().getSelectedPerson(),sessionId=getTeachingSessionStore().getActiveSession()?.id;
  if(!selection?.selectionToken||!Number.isFinite(args)||args<1||args>6){event.sender.send('finished','invalid-grade');return;}
  repetitionSaving=true;
@@ -486,7 +490,7 @@ ipcMain.on('ok', (event, args) => {
 
 // joker
 ipcMain.on('joker', (event, args) => {
- if(repetitionSaving||homeworkBusy||!getProgram().getSelectedPerson()?.selectionToken)return;
+ if(repetitionSaving||homeworkBusy||restoringBackup||!getProgram().getSelectedPerson()?.selectionToken)return;
  repetitionSaving=true;
  try{getProgram().setJoker((result,backupEntry)=>{
   try{
@@ -506,7 +510,92 @@ function recordActiveSessionRepetition(entry) {
 // backup
 ipcMain.on('get-backup', (event, args) => {
 	logEvent('Backup geöffnet');
-	event.sender.send('backup-data', getBackupPreview(), getPaths());
+	const preview = getBackupPreview(undefined, getTeachingSessionStore().readData().sessions);
+	event.sender.send('backup-data', { ...preview, currentFile: getProgram().getCurrentFilePath() }, getPaths());
+});
+
+function participationSaved(sender, session) {
+	const entry = participationEntry(session, session.participationEntries.at(-1));
+	sessionEntries.push(entry);
+	lastUndoEntry = entry;
+	lastRedoEntry = null;
+	sender.send('participation-entry-saved', session);
+	sendHistoryStatus(sender);
+}
+
+function sendHistoryStatus(sender) {
+	sender.send('undo-status', getUndoStatus());
+	sender.send('redo-status', getRedoStatus());
+}
+
+function changeParticipation(sender, entry, undone, individual = false) {
+	if (restoringBackup || entry?.type !== 'participation') throw new Error('Öffne das Backup erneut.');
+	const identify = require('./storage').getFileIdentifier;
+	if (entry.filePath && identify(entry.filePath) !== identify(getProgram().getCurrentFilePath())) {
+		throw new Error('Öffne zuerst die Excel-Datei dieses Eintrags.');
+	}
+	getTeachingSessionStore().changeParticipation(entry, undone);
+	if (undone) {
+		removeSessionEntry(entry.id);
+		if (lastUndoEntry?.id === entry.id) lastUndoEntry = sessionEntries.at(-1);
+		lastRedoEntry = entry;
+	} else {
+		sessionEntries.push(entry);
+		lastUndoEntry = entry;
+		lastRedoEntry = null;
+	}
+	logEvent(undone ? 'Mitarbeit rückgängig gemacht' : 'Mitarbeit wiederhergestellt', { sessionId: entry.sessionId });
+	sender.send('participation-history-changed', getTeachingSessionStore().getActiveSession());
+	if (!individual) sender.send(undone ? 'undo-completed' : 'redo-completed', { success: true, entry });
+	sendHistoryStatus(sender);
+}
+
+ipcMain.handle('backup:undo-participation', (event, item) => {
+	try {
+		// The session store checks every field against the original before moving the entry.
+		changeParticipation(event.sender, item, true, true);
+		return { success: true };
+	} catch (error) { return backupProblem(error); }
+});
+
+function backupProblem(error) {
+	const message = error.code || error instanceof SyntaxError
+		? 'Prüfe den Zugriff auf die Excel-Datei, den Backup-Ordner und den freien Speicherplatz.'
+		: error.message;
+	return { success: false, error: message };
+}
+
+ipcMain.handle('backup:preview', (_event, id) => {
+	try {
+		return { success: true, ...require('./backupRestore').preview(id) };
+	} catch (error) { return backupProblem(error); }
+});
+
+ipcMain.handle('backup:restore', async (event, request) => {
+	const { id, version } = request || {};
+	if (restoringBackup || repetitionSaving || homeworkBusy) {
+		return { success: false, error: 'Warte, bis die laufende Änderung gespeichert ist.' };
+	}
+	restoringBackup = true;
+	try {
+		const { safetyCopy, removedIds } = await require('./backupRestore').restore(id, version);
+		const program = getProgram(), file = program.getCurrentFilePath();
+		const removed = new Set(removedIds);
+		for (let i = sessionEntries.length - 1; i >= 0; i--) {
+			if (removed.has(sessionEntries[i].id)) sessionEntries.splice(i, 1);
+		}
+		lastUndoEntry = sessionEntries.findLast(entry => entry.id === id);
+		lastRedoEntry = null;
+		logEvent('Backup wiederhergestellt', { id, count: removed.size, backupPath: safetyCopy });
+		if (safetyCopy) sendClassesOrJokerMigration(event, program.getClasses(), file);
+		event.sender.send('participation-history-changed', getTeachingSessionStore().getActiveSession());
+		sendHistoryStatus(event.sender);
+		event.sender.send('pending-excel-status', getPendingExcelEntries().length);
+		return { success: true, safetyCopy: safetyCopy && path.basename(safetyCopy) };
+	} catch (error) {
+		logEvent('Backup nicht wiederhergestellt', { code: error.code });
+		return backupProblem(error);
+	} finally { restoringBackup = false; }
 });
 
 ipcMain.on('get-logs', (event, args) => {
@@ -588,7 +677,6 @@ ipcMain.on('flush-pending-excel', (event, args) => {
 		if (result && result.success) {
 			const appliedBackupIds=require('./storage').markPendingExcelApplied(result.applied||[]);
 			for(const entry of sessionEntries)if(appliedBackupIds.has(entry.id)){entry.excelWriteSucceeded=true;delete entry.excelWriteReason;delete entry.pendingEntryId;}
-			removePendingExcelEntries(result.applied || []);
 			event.sender.send('undo-status',getUndoStatus());
 			logEvent('Excel aktualisiert', { applied: result.applied || [] });
 		} else {
@@ -710,6 +798,7 @@ function getUndoStatus() {
 		available: !!lastUndoEntry,
 		entry: lastUndoEntry ? {
 			type: lastUndoEntry.type,
+			points: lastUndoEntry.points,
 			personName: lastUndoEntry.personName,
 			grade: lastUndoEntry.grade,
 			excelWriteSucceeded: lastUndoEntry.excelWriteSucceeded
@@ -722,6 +811,7 @@ function getRedoStatus() {
 		available: !!lastRedoEntry,
 		entry: lastRedoEntry ? {
 			type: lastRedoEntry.type,
+			points: lastRedoEntry.points,
 			personName: lastRedoEntry.personName,
 			grade: lastRedoEntry.grade,
 			excelWriteSucceeded: lastRedoEntry.excelWriteSucceeded
@@ -736,6 +826,11 @@ function undoLastAction(event) {
 	}
 
 	const entry = lastUndoEntry;
+	if (entry.type === 'participation') {
+		try { changeParticipation(event.sender, entry, true); }
+		catch (error) { event.sender.send('undo-failed', backupProblem(error)); }
+		return;
+	}
 	if (!entry.excelWriteSucceeded) {
 		removePendingExcelEntries([entry.pendingEntryId].filter(Boolean));
 		removeBackupEntries([entry.id]);
@@ -745,7 +840,7 @@ function undoLastAction(event) {
 		lastRedoEntry = entry;
 		logEvent('Letzte Aktion rückgängig gemacht', { type: entry.type, personName: entry.personName, pendingOnly: true });
 		event.sender.send('pending-excel-status', getPendingExcelEntries().length);
-		getTeachingSessionStore().setHomeworkUndone(entry.homeworkId,true);
+		getTeachingSessionStore().setEntryUndone(entry,true);
 		event.sender.send('undo-completed', { success: true, entry: entry, pendingOnly: true });
 		event.sender.send('undo-status', getUndoStatus());
 		event.sender.send('redo-status', getRedoStatus());
@@ -759,7 +854,7 @@ function undoLastAction(event) {
 			lastUndoEntry = sessionEntries[sessionEntries.length - 1];
 			lastRedoEntry = entry;
 			logEvent('Letzte Aktion rückgängig gemacht', { type: entry.type, personName: entry.personName });
-			getTeachingSessionStore().setHomeworkUndone(entry.homeworkId,true);
+			getTeachingSessionStore().setEntryUndone(entry,true);
 		event.sender.send('undo-completed', { success: true, entry: entry });
 			event.sender.send('undo-status', getUndoStatus());
 			event.sender.send('redo-status', getRedoStatus());
@@ -780,6 +875,11 @@ function redoLastAction(event) {
 	}
 
 	const entry = Object.assign({}, lastRedoEntry);
+	if (entry.type === 'participation') {
+		try { changeParticipation(event.sender, entry, false); }
+		catch (error) { event.sender.send('redo-failed', backupProblem(error)); }
+		return;
+	}
 	if (!entry.excelWriteSucceeded) {
 		const storedBackupEntry = addBackupEntry(Object.assign({}, entry, {
 			excelWriteSucceeded: false,
@@ -795,7 +895,7 @@ function redoLastAction(event) {
 		getProgram().activateWiggersRuleForEntry(sessionEntry);
 		logEvent('Letzte Aktion erneut angewendet', { type: entry.type, personName: entry.personName, pendingOnly: true });
 		event.sender.send('pending-excel-status', getPendingExcelEntries().length);
-		getTeachingSessionStore().setHomeworkUndone(entry.homeworkId,false);
+		getTeachingSessionStore().setEntryUndone(entry,false);
 		event.sender.send('redo-completed', { success: true, entry: sessionEntry, pendingOnly: true });
 		event.sender.send('undo-status', getUndoStatus());
 		event.sender.send('redo-status', getRedoStatus());
@@ -813,7 +913,7 @@ function redoLastAction(event) {
 			lastUndoEntry = storedBackupEntry;
 			lastRedoEntry = null;
 			logEvent('Letzte Aktion erneut angewendet', { type: entry.type, personName: entry.personName });
-			getTeachingSessionStore().setHomeworkUndone(entry.homeworkId,false);
+			getTeachingSessionStore().setEntryUndone(entry,false);
 		event.sender.send('redo-completed', { success: true, entry: storedBackupEntry });
 			event.sender.send('undo-status', getUndoStatus());
 			event.sender.send('redo-status', getRedoStatus());
@@ -837,7 +937,7 @@ function redoLastAction(event) {
 			logEvent('Redo als Pending gespeichert', { type: entry.type, personName: entry.personName, reason: result.reason });
 			event.sender.send('excel-write-pending', pendingEntry);
 			event.sender.send('pending-excel-status', getPendingExcelEntries().length);
-			getTeachingSessionStore().setHomeworkUndone(entry.homeworkId,false);
+			getTeachingSessionStore().setEntryUndone(entry,false);
 		event.sender.send('redo-completed', { success: true, entry: sessionEntry, pendingOnly: true });
 			event.sender.send('undo-status', getUndoStatus());
 			event.sender.send('redo-status', getRedoStatus());
@@ -916,17 +1016,21 @@ async function exportSessionProtocol(event, format) {
 	}
 }
 
+function protocolValues(entry) {
+	if (entry.type === 'participation') return ['Mündliche Mitarbeit', entry.points, 'Session gespeichert'];
+	const action = entry.type === 'joker' ? 'Joker' : entry.type === 'homework' ? 'Hausaufgaben' : 'Note';
+	return [action, entry.grade ?? '', entry.excelWriteSucceeded ? 'Excel gespeichert' : 'Excel offen'];
+}
+
 function buildProtocolCsv(entries) {
 	const rows = [
-		['Zeitpunkt', 'Datum', 'Klasse', 'Person', 'Aktion', 'Note', 'Excel-Status', 'Datei']
+		['Zeitpunkt', 'Datum', 'Klasse', 'Person', 'Aktion', 'Note / Punkte', 'Status', 'Datei']
 	].concat(entries.map(entry => [
 		formatDateTime(entry.createdAt),
 		entry.date || '',
 		entry.className || '',
 		entry.personName || '',
-		entry.type === 'joker' ? 'Joker' : entry.type==='homework' ? 'Hausaufgaben' : 'Note',
-		entry.type === 'grade' ? entry.grade : '',
-		entry.excelWriteSucceeded ? 'Excel gespeichert' : 'Excel offen',
+		...protocolValues(entry),
 		entry.filePath || ''
 	]));
 
@@ -967,9 +1071,7 @@ function buildProtocolHtml(entries) {
 			<td>${escapeHtml(entry.date || '')}</td>
 			<td>${escapeHtml(entry.className || '')}</td>
 			<td>${escapeHtml(entry.personName || '')}</td>
-			<td>${escapeHtml(entry.type === 'joker' ? 'Joker' : entry.type==='homework' ? 'Hausaufgaben' : 'Note')}</td>
-			<td>${escapeHtml(entry.type === 'grade' ? entry.grade : '')}</td>
-			<td>${escapeHtml(entry.excelWriteSucceeded ? 'Excel gespeichert' : 'Excel offen')}</td>
+			${protocolValues(entry).map(value => `<td>${escapeHtml(value)}</td>`).join('')}
 		</tr>
 	`).join('');
 
@@ -998,8 +1100,8 @@ function buildProtocolHtml(entries) {
 					<th>Klasse</th>
 					<th>Person</th>
 					<th>Aktion</th>
-					<th>Note</th>
-					<th>Excel-Status</th>
+					<th>Note / Punkte</th>
+					<th>Status</th>
 				</tr>
 			</thead>
 			<tbody>${rows}</tbody>

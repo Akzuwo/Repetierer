@@ -20,7 +20,7 @@ module.exports=async({win,evaluate,waitFor,shot,pause})=>{
  await shot('notifications-types-desktop');
  await evaluate(`notify.info('Allgemeiner Hinweis')`);
  assert.deepEqual(await evaluate(`notify.getActive().map(n=>n.type)`),['warning','success','info']);
- const started=Date.now();await waitFor(`notify.getActive().length===0`);
+ const started=Date.now();await waitFor(`notify.getActive().length===0`,300);
  assert.ok(Date.now()-started>4500,'Default notices remain visible for approximately six seconds');
  await evaluate(`notify.configure({notificationDurationSeconds:2});notify.info('Erster Fortschritt',{key:'progress'});notify.info('Aktualisierter Fortschritt',{key:'progress'})`);
  assert.equal(await evaluate(`notify.getActive().length`),1);

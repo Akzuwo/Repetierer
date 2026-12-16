@@ -33,7 +33,7 @@ function createPanel() {
     </div></section>
     <form id="debug-mail-form"><h3>Testmail</h3><p>Eine echte E-Mail mit Beispieldaten im normalen Layout für Mündliche Mitarbeit. Verwendet die eingerichtete SMTP-Verbindung.</p>
       <label for="debug-mail-recipient">Empfängeradresse</label>
-      <input id="debug-mail-recipient" type="email" required autocomplete="email" placeholder="name@beispiel.ch">
+      <input id="debug-mail-recipient" type="email" required autocomplete="email" placeholder="name@sluz.ch">
       <button type="submit" class="btn-2" id="debug-mail-send">Testmail senden</button>
     </form>
   </div>`;

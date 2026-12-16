@@ -147,7 +147,7 @@ test('Chat UI and setup controls are included in the packaged app', () => {
 	const renderer = fs.readFileSync(path.join(root, 'public', 'aiRenderer.js'), 'utf8');
 	const packageData = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 	for (const id of ['ai-open-btn', 'ai-modal', 'ai-input', 'ai-send-btn', 'ai-setup-btn', 'ai-setup-progress', 'ai-messages']) assert.match(html, new RegExp(`id="${id}"`));
-	assert.match(html, /require\('\.\/aiRenderer\.js'\)/);
+	assert.match(fs.readFileSync(path.join(root,'public','index-preload.js'),'utf8'), /require\('\.\/aiRenderer\.js'\)/);
 	assert.ok(packageData.build.files.includes('public/aiRenderer.js'));
 	assert.match(css, /\.ai-title-button\s*\{[^}]*-webkit-app-region:\s*no-drag/s);
 	assert.match(renderer, /Assistent öffnen/);

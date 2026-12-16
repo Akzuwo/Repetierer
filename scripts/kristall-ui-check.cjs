@@ -22,13 +22,13 @@ ipcMain.on('load-saved-file', event => event.reply('saved-file-missing', ''));
 ipcMain.on('get-active-teaching-session', event => event.reply('active-teaching-session-data', null));
 let win;
 const errors = [], results = [];
-const evaluate = async code => { try { return await win.webContents.executeJavaScript(code, true); } catch (error) { console.error('Evaluation failed:', code); throw error; } };
+const evaluate = async code => { try { return await require('./isolated-renderer.cjs').evaluate(win,code, true); } catch (error) { console.error('Evaluation failed:', code); throw error; } };
 async function until(code) { for (let i = 0; i < 150; i++) { if (await evaluate(code)) return; await pause(30); } throw Error('Timeout: ' + code); }
 async function shot(name) { await pause(120); win.webContents.invalidate(); await pause(60); fs.writeFileSync(path.join(output, name + '.png'), (await win.webContents.capturePage()).toPNG()); }
 const record = (name, details) => results.push({ name, details });
 async function main() {
   await app.whenReady();
-  win = new BrowserWindow({ show: false, width: 1100, height: 800, frame: false, webPreferences: { nodeIntegration: true, contextIsolation: false, offscreen: true, backgroundThrottling: false } });
+  win = new BrowserWindow({ show: false, width: 1100, height: 800, frame: false, webPreferences: { ...require('./isolated-renderer.cjs').preferences('index'), offscreen: true, backgroundThrottling: false } });
   win.webContents.on('console-message', event => { if (event.level === 'error') errors.push(event.message); });
   await win.loadFile(path.resolve(__dirname, '../public/index.html'));
   await until(`window.repetiererKristall?.renderer?.ready && document.getElementById('session-open-file-btn').dataset.glass`);

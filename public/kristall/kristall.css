@@ -473,6 +473,28 @@ body #assessment-body .teacher-criterion-comment { padding-top: 14px; }
 body #assessment-body :is(.teacher-criterion select,.teacher-comments textarea,.teacher-criterion-comment textarea) { min-width: 0; box-sizing: border-box; }
 body #assessment-body .teacher-actions { flex-wrap: wrap; gap: 12px; padding-top: 16px; }
 body #assessment-body .assessment-toolbar { flex-wrap: wrap; gap: 10px; }
+body #assessment-body .assessment-class-table {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.assessment-class-table th, .assessment-class-table td {
+  padding: 14px 10px;
+  border-bottom: 1px solid #ffffff24;
+  overflow-wrap: anywhere;
+}
+.assessment-class-table thead th { color: #c9ddd5; font-size: 14px; white-space: nowrap; }
+.assessment-class-table tbody th { width: 23%; font-weight: 550; }
+#assessment-points :is(th,td):nth-last-child(-n+2) { text-align: right; width: 10%; }
+.points-values { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.points-session time { color: #c9ddd5; margin-right: 5px; font-size: 13px; }
+#assessment-personal p { color: #d4e5df; margin: 16px 0; }
+#assessment-personal small { display: block; color: #ffd298; }
+#assessment-personal td:nth-child(2) { width: 34%; }
+#assessment-personal input[readonly] { width: 100%; min-width: 0; user-select: text; cursor: text; }
+#assessment-personal button:disabled { opacity: .52; cursor: default; }
 body #participation-summary { min-height: 0; flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 body :is(#participation-view,#homework-view) { display: flex; flex-direction: column; min-height: 0; }
 body :is(#participation-view,#homework-view) > :is(.participation-heading,.participation-help) { flex-shrink: 0; }

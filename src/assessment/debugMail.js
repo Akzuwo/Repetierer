@@ -1,11 +1,11 @@
 const {DEFAULT_CRITERIA} = require('./assessmentStore');
 const {buildResultMessage} = require('./mailTemplates');
-const {isValidEmail} = require('./matching');
+const {isSluzEmail} = require('./matching');
 
 // The production template with fictional data. No workbook or delivery status changes.
 function buildDebugMessage(recipient) {
   recipient=String(recipient || '').trim();
-  if(!isValidEmail(recipient))throw new Error('Bitte eine gültige Empfängeradresse eingeben.');
+  if(!isSluzEmail(recipient))throw new Error('Bitte eine gültige SLUZ-Empfängeradresse eingeben.');
   const studentAnswers={},teacherAnswers={};
   DEFAULT_CRITERIA.forEach((criterion,index)=>{studentAnswers[criterion.id]=index%2+3;teacherAnswers[criterion.id]=4;});
   return buildResultMessage({

@@ -3,7 +3,7 @@ if(!app){const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;const run=re
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),Excel=require('exceljs');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'repetierer-dossiers-ui-')),output=path.join(__dirname,'../.ui-polish-smoke/dossiers-'+Date.now());fs.mkdirSync(output,{recursive:true});app.setPath('userData',profile);
 const pause=ms=>new Promise(r=>setTimeout(r,ms));let win;const errors=[],mails=[];let rejectRecipient='';
-const evaluate=async code=>{try{return await win.webContents.executeJavaScript(code,true);}catch(error){console.error("Renderer evaluation failed:",code);throw error;}};
+const evaluate=async code=>{try{return await require('./isolated-renderer.cjs').evaluate(win,code,true);}catch(error){console.error("Renderer evaluation failed:",code);throw error;}};
 async function until(code,attempts=220){for(let i=0;i<attempts;i++){if(await evaluate(code))return;await pause(35);}throw new Error('Timeout: '+code);}
 async function settle(){await until(`!document.getElementById('content').dataset.pageMotion`);await pause(230);}
 async function click(selector){await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);await pause(130);const point=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point});win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point});}
@@ -45,17 +45,17 @@ async function main(){
   const answers=Object.fromEntries(round.criteria.map(c=>[c.id,4]));store.saveTeacherAssessment(file,'Klasse A',persons,round.id,student.id,answers,'Du bringst eigene Gedanken ein. '+('Ein längerer Kommentar bleibt vollständig lesbar. '.repeat(90)),{participation_frequency:'Gute Beteiligung im Plenum.'},5.2);
   const a=store.getRound(file,'Klasse A',persons,round.id).round.assessments[student.id];
   const raw=Object.values(Object.values(store.data.workbooks)[0].classes)[0].rounds[0].assessments[student.id];Object.assign(raw,{studentAnswers:answers,studentComment:'Ich möchte häufiger meine Ideen einbringen.',studentAdditionalQuality:'Ich unterstütze die Gruppenarbeit.',submittedAt:'2026-11-15T10:00:00Z'});store.save();
-  for(const cls of ['Klasse A','Klasse B'])for(const person of persons)store.setStudentEmail(file,cls,persons,person.id,person.name,`${person.id===0?'anna':'max'}-${cls.endsWith('A')?'a':'b'}@example.ch`,store.getClassContext(file,cls,persons).students.find(p=>p.sourceId===person.id).email||'');
+  for(const cls of ['Klasse A','Klasse B'])for(const person of persons)store.setStudentEmail(file,cls,persons,person.id,person.name,`${person.id===0?'anna':'max'}-${cls.endsWith('A')?'a':'b'}@sluz.ch`,store.getClassContext(file,cls,persons).students.find(p=>p.sourceId===person.id).email||'');
   fs.writeFileSync(paths.integrationEnvPath,'BREVO_SMTP_HOST=smtp-relay.brevo.com\nBREVO_SMTP_PORT=587\nBREVO_SMTP_USER=fixture-user\nBREVO_SMTP_PASSWORD=fixture-password\nBREVO_FROM_EMAIL=no-reply@akzuwo.ch\nBREVO_FROM_NAME=Repetierer\n');
   require('../src/assessment/smtpMailer').createSmtpMailer=()=>({send:async message=>{if(message.to===rejectRecipient)throw Object.assign(new Error('fixture secret'),{code:'EAUTH'});mails.push(message);if(message.to!=='support@akzuwo.ch'){assert.equal(message.cc,undefined);assert.equal(message.bcc,undefined);assert.equal(message.attachments.length,1);assert.equal(message.attachments[0].content.subarray(0,4).toString(),'%PDF');fs.writeFileSync(path.join(output,`mail-${mails.length}-${message.to}.pdf`),message.attachments[0].content);}return {accepted:[message.to]};}});
-  const previous=require('../src/crashJournal').createCrashJournal(path.join(profile,'crashlogs'));previous.begin('7.0.0');previous.incident(previous.run.id,'fixture-crash','password=fixture-password token=hidden anna@example.ch');
+  const previous=require('../src/crashJournal').createCrashJournal(path.join(profile,'crashlogs'));previous.begin('7.0.0');previous.incident(previous.run.id,'fixture-crash','password=fixture-password token=hidden anna@sluz.ch');
   const crash=require('../src/crashHandler').installCrashHandler({app,ipcMain,dialog:{showMessageBox:async()=>({response:1})}});
   const single=path.join(output,'Anna Einzelakte.pdf');let cancel=false,saveDialogs=0;
   dialog.showSaveDialog=async()=>{saveDialogs++;return cancel?{canceled:true}:{canceled:false,filePath:single};};dialog.showOpenDialog=async()=>({canceled:false,filePaths:[output]});
-  win=new BrowserWindow({width:1100,height:800,show:true,frame:false,webPreferences:{nodeIntegration:true,contextIsolation:false,offscreen:true,backgroundThrottling:false}});crash.attach(win);
+  win=new BrowserWindow({width:1100,height:800,show:true,frame:false,webPreferences:{...require('./isolated-renderer.cjs').preferences('index'),offscreen:true,backgroundThrottling:false}});crash.attach(win);
   win.webContents.on('console-message',e=>{if(e.level==='error')errors.push(e.message);});await win.loadFile(path.join(__dirname,'../public/index.html'));
   await until(`document.querySelectorAll('#class-list button').length===2`);await until(`!document.getElementById('participation-view').classList.contains('update-hidden')`);await settle();
-  await until(`notify.getActive().some(n=>n.key==='previous-crash')`);assert.equal(mails.length,1);assert.doesNotMatch(mails[0].attachments[0].content.toString(),/fixture-password|hidden|anna@example/);
+  await until(`notify.getActive().some(n=>n.key==='previous-crash')`);assert.equal(mails.length,1);assert.doesNotMatch(mails[0].attachments[0].content.toString(),/fixture-password|hidden|anna@sluz/);
   await evaluate(`notify.clear()`);await click('#session-repetition-tab');await settle();
   await click('#drawer-toggle');await pause(650);assert.match(await evaluate(`document.getElementById('repetition-nav-btn').textContent`),/Session/);assert.match(await evaluate(`document.getElementById('assessment-nav-btn').textContent`),/Mündliche Mitarbeit/);await click('#dossiers-nav-btn');await until(`document.querySelectorAll('[data-dossier-class]').length===2`);await settle();await checkSelection();await shot('classes');
   await showExport(['all']);await shot('export-classes');
@@ -87,34 +87,34 @@ async function main(){
   const folders=fs.readdirSync(output,{withFileTypes:true}).filter(e=>e.isDirectory()).map(e=>path.join(output,e.name));assert.equal(folders.length,2);assert.ok(folders.some(dir=>fs.readdirSync(dir).filter(f=>f.endsWith('.pdf')).length===2));assert.ok(folders.every(dir=>fs.readdirSync(dir).filter(f=>f.endsWith('.pdf')).length===2));assert.equal(fs.readdirSync(output).filter(f=>f.endsWith('.pdf')).length,3,'Class PDFs are written directly into the selected folder');
   for(const size of [[1100,800],[1440,900]]){win.setSize(...size);await pause(180);await evaluate(`document.getElementById('dossiers-body').scrollTop=0`);await evaluate(`notify.clear()`);await shot('record-'+size[0]);assert.equal(await evaluate(`(()=>{const p=document.getElementById('dossiers-view').getBoundingClientRect();return p.left>=0&&p.right<=innerWidth&&p.bottom<=innerHeight})()`),true);assert.equal(await evaluate(`document.getElementById('dossiers-export-btn').checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && document.querySelector('.dossiers-header').checkVisibility({checkOpacity:true,checkVisibilityCSS:true})`),true,'Header and export remain visibly available after exporting');}
   // Contact edits use native inputs; all writes remain in the temporary app profile.
-  assert.equal(await evaluate(`document.getElementById('dossier-current-email').textContent`),'anna-a@example.ch');
+  assert.equal(await evaluate(`document.getElementById('dossier-current-email').textContent`),'anna-a@sluz.ch');
   assert.ok(await evaluate(`(()=>{const edit=document.getElementById('dossier-email-edit'),s=getComputedStyle(edit);return !edit.dataset.glass&&s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.boxShadow==='none'&&s.borderRadius==='0px'&&!document.querySelector('#dossiers-body input[type="email"]')})()`),'Plain edit action, no inline form');
   const originalContacts=fs.readFileSync(paths.assessmentPath);
-  await openEmail('anna-a@example.ch');await shot('email-modal-1440');
+  await openEmail('anna-a@sluz.ch');await shot('email-modal-1440');
   key('Tab',['shift']);await until(`document.activeElement.id==='dossier-email-save'`);
   key('Tab');await until(`document.activeElement.id==='dossier-email-input'`);
-  key('Escape');await emailClosed('anna-a@example.ch');
+  key('Escape');await emailClosed('anna-a@sluz.ch');
   win.setSize(1100,800);await pause(200);
-  await openEmail('anna-a@example.ch');await shot('email-modal-1100');
-  await win.webContents.insertText('entwurf@example.ch');win.webContents.send('assessment:auto-synced',{});await pause(250);
-  assert.equal(await evaluate('document.activeElement.value'),'entwurf@example.ch','Background sync keeps the focused draft');
-  await click('#dossier-email-cancel');await emailClosed('anna-a@example.ch');
-  await openEmail('anna-a@example.ch');
+  await openEmail('anna-a@sluz.ch');await shot('email-modal-1100');
+  await win.webContents.insertText('entwurf@sluz.ch');win.webContents.send('assessment:auto-synced',{});await pause(250);
+  assert.equal(await evaluate('document.activeElement.value'),'entwurf@sluz.ch','Background sync keeps the focused draft');
+  await click('#dossier-email-cancel');await emailClosed('anna-a@sluz.ch');
+  await openEmail('anna-a@sluz.ch');
   for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,button:'left',clickCount:1,x:90,y:140});
-  await emailClosed('anna-a@example.ch');
+  await emailClosed('anna-a@sluz.ch');
   assert.deepEqual(fs.readFileSync(paths.assessmentPath),originalContacts,'No write on dismiss');
-  await openEmail('anna-a@example.ch');await win.webContents.insertText('ungültig');await click('#dossier-email-save');await pause(160);
+  await openEmail('anna-a@sluz.ch');await win.webContents.insertText('ungültig');await click('#dossier-email-save');await pause(160);
   assert.equal(await evaluate(`document.querySelector('#dossier-email-modal.modal-open input').validity.valid`),false);
-  await evaluate(`document.getElementById('dossier-email-input').select()`);await win.webContents.insertText('manuell@example.ch');await click('#dossier-email-save');await emailClosed('manuell@example.ch');await shot('email-saved');
-  const shared=require('../src/assessment/assessmentStore').getSharedAssessmentStore(paths.assessmentPath);shared.applyResponses(file,'Klasse A',persons,round.id,[{externalResponseId:'latest-email',name:student.name,email:'neu@example.ch',timestamp:'2026-11-17T12:00:00Z',answers,comment:'Neue Selbstbeurteilung'}]);win.webContents.send('assessment:auto-synced',{});await until(`document.getElementById('dossier-current-email')?.textContent==='neu@example.ch'`);
-  const publicData=await evaluate(`require('electron').ipcRenderer.invoke('dossiers:get')`);assert.doesNotMatch(JSON.stringify(publicData),/manuell@example|anna-a@example|emailHistory/);assert.match(fs.readFileSync(paths.assessmentPath,'utf8'),/manuell@example/);
+  await evaluate(`document.getElementById('dossier-email-input').select()`);await win.webContents.insertText('manuell@sluz.ch');await click('#dossier-email-save');await emailClosed('manuell@sluz.ch');await shot('email-saved');
+  const shared=require('../src/assessment/assessmentStore').getSharedAssessmentStore(paths.assessmentPath);shared.applyResponses(file,'Klasse A',persons,round.id,[{externalResponseId:'latest-email',name:student.name,email:'neu@sluz.ch',timestamp:'2026-11-17T12:00:00Z',answers,comment:'Neue Selbstbeurteilung'}]);win.webContents.send('assessment:auto-synced',{});await until(`document.getElementById('dossier-current-email')?.textContent==='neu@sluz.ch'`);
+  const publicData=await evaluate(`require('electron').ipcRenderer.invoke('dossiers:get')`);assert.doesNotMatch(JSON.stringify(publicData),/manuell@sluz|anna-a@sluz|emailHistory/);assert.match(fs.readFileSync(paths.assessmentPath,'utf8'),/manuell@sluz/);
   async function prepareSend(scope){await showExport();await click('[data-dossier-mode="mail"]');await until(`!!document.querySelector('[data-dossier-mail="${scope}"]')`);await click(`[data-dossier-mail="${scope}"]`);await until(`document.getElementById('dossiers-export-heading').textContent==='Versand prüfen' && document.getElementById('dossiers-export-modal').classList.contains('modal-open')`);await pause(450);}
   async function confirmSend(){await click('#dossiers-mail-confirm');await until(`document.getElementById('dossiers-export-heading').textContent==='Versandergebnis' && document.getElementById('dossiers-export-modal').classList.contains('modal-open')`,1600);await pause(450);}
   async function cancelPanel(){await click('#dossiers-export-cancel');await until(`document.getElementById('dossiers-export-modal').style.display==='none'`);}
-  const beforeMail=mails.length;await prepareSend('student');assert.match(await evaluate(`document.querySelector('.dossier-mail-recipients').textContent`),/neu@example.ch/);await shot('mail-preview');await cancelPanel();assert.equal(mails.length,beforeMail,'Cancel never sends');
-  await prepareSend('student');await confirmSend();assert.equal(mails.length,beforeMail+1);assert.equal(mails.at(-1).to,'neu@example.ch');await cancelPanel();
-  rejectRecipient='max-a@example.ch';await prepareSend('class');await confirmSend();assert.equal(mails.length,beforeMail+2);assert.match(await evaluate(`document.getElementById('dossiers-options-description').textContent`),/1 nicht gesendet/);await shot('mail-partial-error');
-  rejectRecipient='';await click('#dossiers-mail-retry');await until(`document.getElementById('dossiers-export-heading').textContent==='Versand prüfen' && document.getElementById('dossiers-mail-confirm')`);await pause(450);assert.equal(await evaluate(`document.querySelectorAll('.dossier-mail-recipients li').length`),1);await confirmSend();assert.equal(mails.at(-1).to,'max-a@example.ch');assert.equal(mails.length,beforeMail+3);await cancelPanel();
+  const beforeMail=mails.length;await prepareSend('student');assert.match(await evaluate(`document.querySelector('.dossier-mail-recipients').textContent`),/neu@sluz.ch/);await shot('mail-preview');await cancelPanel();assert.equal(mails.length,beforeMail,'Cancel never sends');
+  await prepareSend('student');await confirmSend();assert.equal(mails.length,beforeMail+1);assert.equal(mails.at(-1).to,'neu@sluz.ch');await cancelPanel();
+  rejectRecipient='max-a@sluz.ch';await prepareSend('class');await confirmSend();assert.equal(mails.length,beforeMail+2);assert.match(await evaluate(`document.getElementById('dossiers-options-description').textContent`),/1 nicht gesendet/);await shot('mail-partial-error');
+  rejectRecipient='';await click('#dossiers-mail-retry');await until(`document.getElementById('dossiers-export-heading').textContent==='Versand prüfen' && document.getElementById('dossiers-mail-confirm')`);await pause(450);assert.equal(await evaluate(`document.querySelectorAll('.dossier-mail-recipients li').length`),1);await confirmSend();assert.equal(mails.at(-1).to,'max-a@sluz.ch');assert.equal(mails.length,beforeMail+3);await cancelPanel();
   await prepareSend('all');await confirmSend();assert.equal(mails.length,beforeMail+7);await cancelPanel();
   const missing=shared.data.workbooks[require('../src/assessment/assessmentStore').hashPath(file)];const missingClass=Object.values(missing.classes).find(c=>c.name==='Klasse B');missingClass.students.find(p=>p.sourceId===1).email='';shared.save();
   await prepareSend('all');assert.equal(await evaluate(`!!document.getElementById('dossiers-mail-confirm')`),false);assert.match(await evaluate(`document.getElementById('dossiers-options-description').textContent`),/Versand gesperrt/);await shot('mail-missing-address');await cancelPanel();assert.equal(mails.length,beforeMail+7);
@@ -132,8 +132,8 @@ async function main(){
   await win.webContents.insertText('max@beispiel');enter();
   await until(`notify.getActive().some(n=>n.text.includes('gültige einzelne E-Mail-Adresse'))&&document.activeElement.id==='dossier-email-input'`);
   assert.equal(await evaluate('document.activeElement.value'),'max@beispiel','Server validation leaves the address editable');
-  await evaluate('document.activeElement.select()');await win.webContents.insertText('max-neu@example.ch');enter();
-  await emailClosed('max-neu@example.ch');
+  await evaluate('document.activeElement.select()');await win.webContents.insertText('max-neu@sluz.ch');enter();
+  await emailClosed('max-neu@sluz.ch');
   assert.equal(mails.length,beforeMail+7,'Editing an address never sends mail');
   await click('#drawer-toggle');await pause(650);await click('#assessment-nav-btn');
   await until(`document.querySelector('[data-assessment-class="Klasse A"]')?.checkVisibility()`);await settle();

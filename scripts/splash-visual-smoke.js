@@ -27,8 +27,7 @@ app.whenReady().then(async () => {
 		skipTaskbar: true,
 		transparent: true,
 		webPreferences: {
-			nodeIntegration: true,
-			contextIsolation: false,
+			...require('./isolated-renderer.cjs').preferences('splash'),
 			backgroundThrottling: false
 		}
 	});
@@ -44,7 +43,7 @@ app.whenReady().then(async () => {
 		const filePath = path.join(outputDirectory, `${moment.name}.png`);
 		fs.writeFileSync(filePath, image.toPNG());
 
-		const state = await window.webContents.executeJavaScript(`(() => {
+		const state = await require('./isolated-renderer.cjs').evaluate(window,`(() => {
 			const splash = document.getElementById('startup-splash');
 			const word = document.querySelector('.startup-loader-word');
 			const seven = document.querySelector('.startup-loader-seven');
@@ -62,7 +61,7 @@ app.whenReady().then(async () => {
 	}
 
 	window.setSize(1100, 800);
-	await window.webContents.executeJavaScript(`new Promise(resolve => {
+	await require('./isolated-renderer.cjs').evaluate(window,`new Promise(resolve => {
 		const stylesheet = document.createElement('link');
 		stylesheet.rel = 'stylesheet';
 		stylesheet.href = 'tailwind.css';
@@ -80,7 +79,7 @@ app.whenReady().then(async () => {
 	await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
 		features: [{name: 'prefers-reduced-motion', value: 'no-preference'}]
 	});
-	await window.webContents.executeJavaScript(`(() => {
+	await require('./isolated-renderer.cjs').evaluate(window,`(() => {
 		document.getElementById('container').classList.add('logo-animation-enabled');
 		document.getElementById('title').classList.add('logo-animation-enabled');
 	})()`);
@@ -89,7 +88,7 @@ app.whenReady().then(async () => {
 		path.join(outputDirectory, '08-main-title-effect.png'),
 		(await window.webContents.capturePage()).toPNG()
 	);
-	results.push(await window.webContents.executeJavaScript(`(() => {
+	results.push(await require('./isolated-renderer.cjs').evaluate(window,`(() => {
 		const title = document.getElementById('title');
 		const titleStyle = getComputedStyle(title);
 		const effectStyle = getComputedStyle(title, '::after');

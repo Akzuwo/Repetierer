@@ -3,6 +3,7 @@ const {apiMarkdown,registerDocumentation,API_DOCUMENT_FILES}=require('../src/doc
 const root=path.resolve(__dirname,'..');
 test('offline Markdown combines all public API references, without operator instructions or credentials',async()=>{
  const content=await apiMarkdown(root,'7.1.0');
+ assert.match(content,/Versandtool für persönliche Selbstbeurteilungen/);assert.match(content,/"recipients"/);
  assert.match(content,/^# Repetierer – API-Dokumentation/);assert.match(content,/App-Version: 7\.1\.0/);
  for(const endpoint of ['/v1/snapshot','/teacher/rounds/:id/reopen','/teacher/mail/send'])assert.ok(content.includes(endpoint));
  assert.match(content,/```powershell/);assert.match(content,/```python/);assert.match(content,/```json/);

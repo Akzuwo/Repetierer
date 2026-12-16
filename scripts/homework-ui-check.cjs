@@ -3,7 +3,7 @@ if(!app){const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;const result
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),Excel=require('exceljs');
 const profile=fs.mkdtempSync(path.join(os.tmpdir(),'repetierer-homework-ui-'));app.setPath('userData',profile);
 let win;const errors=[],pause=ms=>new Promise(r=>setTimeout(r,ms));
-const evaluate=code=>win.webContents.executeJavaScript(code,true);
+const evaluate=code=>require('./isolated-renderer.cjs').evaluate(win,code,true);
 async function until(code){for(let i=0;i<180;i++){if(await evaluate(code))return;await pause(40);}throw new Error('Timeout: '+code);}
 async function click(selector){
  await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);await pause(220);
@@ -19,7 +19,7 @@ async function main(){
  const file=path.join(profile,'fixture.xlsx'),book=new Excel.Workbook();
  for(const name of ['Klasse A','Klasse B']){const s=book.addWorksheet(name);s.getCell('A1').value='repetierer';for(let i=0;i<25;i++){s.getCell(i+6,1).value='Beispiel '+String(i+1).padStart(2,'0');s.getCell(i+6,8).value=1;}require('../src/jokerDates').migrateWorksheet(s);}
  await book.xlsx.writeFile(file);storage.saveExcelFilePath(file);const original=fs.readFileSync(file);
- win=new BrowserWindow({show:true,width:1100,height:800,frame:false,webPreferences:{nodeIntegration:true,contextIsolation:false,offscreen:true,backgroundThrottling:false}});
+ win=new BrowserWindow({show:true,width:1100,height:800,frame:false,webPreferences:{...require('./isolated-renderer.cjs').preferences('index'),offscreen:true,backgroundThrottling:false}});
  win.webContents.on('console-message',event=>{if(event.level==='error')errors.push(event.message);});
  await win.loadFile(path.join(__dirname,'../public/index.html'));
  await until(`document.querySelectorAll('#class-list button').length===2`);await settle();

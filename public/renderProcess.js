@@ -35,7 +35,6 @@ const _drawerDataViewBtn = document.getElementById('drawer-data-view-btn');
 const _drawerProtocolViewBtn = document.getElementById('drawer-protocol-view-btn');
 const _file = document.getElementById('drawer-file-btn');
 const _filePath = document.getElementById('file-path');
-const _backupBtn = document.getElementById('backup-btn');
 const _logBtn = document.getElementById('log-btn');
 const _exportProtocolBtn = document.getElementById('export-protocol-btn');
 const _problemReportBtn = document.getElementById('problem-report-btn');
@@ -114,10 +113,6 @@ const _participationModal = document.getElementById('participation-modal');
 const _participationStudentName = document.getElementById('participation-student-name');
 const _participationScoreList = document.getElementById('participation-score-list');
 const _participationCancelBtn = document.getElementById('participation-cancel-btn');
-const _backupModal = document.getElementById('backup-modal');
-const _backupList = document.getElementById('backup-list');
-const _backupLocation = document.getElementById('backup-location');
-const _closeBackupModal = document.getElementById('close-backup-modal');
 const _logModal = document.getElementById('log-modal');
 const _logList = document.getElementById('log-list');
 const _logLocation = document.getElementById('log-location');
@@ -303,9 +298,13 @@ _drawerHelpBtn.addEventListener('click', () => {
 	openTeacherHelp(`drawer-${drawerView}`);
 });
 
-// backup
-_backupBtn.addEventListener('click', () => {
-	ipcRenderer.send('get-backup');
+require('./backupDialog').initBackupDialog({
+	hasDraft: () => window.hasUnsavedExcelChanges?.() || sessionSetupAbsentIds.length > 0 ||
+		(activeTeachingSession && document.getElementById('homework-grade-input')?.value),
+	onRestored: () => {
+		if (!_statsView.classList.contains('update-hidden')) ipcRenderer.send('get-class-statistics');
+		renderTeachingSessionView();
+	}
 });
 
 _logBtn.addEventListener('click', () => {
@@ -340,16 +339,6 @@ _undoLastBtn.addEventListener('click', () => {
 
 _redoLastBtn.addEventListener('click', () => {
 	ipcRenderer.send('redo-last-action');
-});
-
-_closeBackupModal.addEventListener('click', () => {
-	closeModal(_backupModal);
-});
-
-_backupModal.addEventListener('click', (e) => {
-	if (e.target === _backupModal) {
-		closeModal(_backupModal);
-	}
 });
 
 _closeLogModal.addEventListener('click', () => {
@@ -675,6 +664,17 @@ _participationSummaryBtn.addEventListener('click', () => {
 	ipcRenderer.send('get-participation-summary', activeTeachingSession.className);
 });
 _participationSummaryCloseBtn.addEventListener('click', closeParticipationSummary);
+for (const kind of ['undo', 'redo']) {
+	const button = document.getElementById(`participation-${kind}-btn`);
+	button.addEventListener('click', () => ipcRenderer.send(`${kind}-last-action`, 'participation'));
+	ipcRenderer.on(`${kind}-status`, (_event, status) => {
+		const entry = status?.entry;
+		button.disabled = entry?.type !== 'participation';
+		const action = kind === 'undo' ? 'rückgängig machen' : 'wiederherstellen';
+		button.title = button.disabled ? `Mitarbeit ${action}` : `${entry.personName} · ${entry.points} von 6 Punkten ${action}`;
+		button.setAttribute('aria-label', button.title);
+	});
+}
 _participationCancelBtn.addEventListener('click', () => closeModal(_participationModal));
 _participationModal.addEventListener('click', event => {
 	if (event.target === _participationModal) closeModal(_participationModal);
@@ -929,9 +929,7 @@ ipcRenderer.on('undo-status', (event, status) => {
 	if (status && status.available) {
 		enableElement(_undoLastBtn);
 		const entry = status.entry || {};
-		const undoTarget = entry.type === 'joker'
-			? `${entry.personName || 'Joker'}: Joker rückgängig machen`
-			: `${entry.personName || 'Note'}: Note rückgängig machen`;
+		const undoTarget = `${entry.personName} · ${historyLabel(entry)} rückgängig machen`;
 		_undoLastBtn.innerText = '↶';
 		_undoLastBtn.title = undoTarget;
 		_undoLastBtn.setAttribute('aria-label', undoTarget);
@@ -947,9 +945,7 @@ ipcRenderer.on('redo-status', (event, status) => {
 	if (status && status.available) {
 		enableElement(_redoLastBtn);
 		const entry = status.entry || {};
-		const redoTarget = entry.type === 'joker'
-			? `${entry.personName || 'Joker'}: Joker wiederholen`
-			: `${entry.personName || 'Note'}: Note wiederholen`;
+		const redoTarget = `${entry.personName} · ${historyLabel(entry)} wiederholen`;
 		_redoLastBtn.innerText = '↷';
 		_redoLastBtn.title = redoTarget;
 		_redoLastBtn.setAttribute('aria-label', redoTarget);
@@ -961,8 +957,17 @@ ipcRenderer.on('redo-status', (event, status) => {
 	}
 });
 
+function historyLabel(entry) {
+	if (entry.type === 'participation') return `Mitarbeit (${entry.points}/6)`;
+	return entry.type === 'joker' ? 'Joker' : entry.type === 'homework' ? 'Hausaufgabennote' : 'Note';
+}
+
 ipcRenderer.on('undo-completed', (event, result) => {
 	const entry = result && result.entry ? result.entry : {};
+	if (entry.type === 'participation') {
+		notify.success(`${entry.personName} · ${entry.points} von 6 Punkten`, { title: 'Mitarbeit rückgängig gemacht' });
+		return;
+	}
 	state = 2;
 	updateState();
 	showUpdatePanel({
@@ -978,6 +983,10 @@ ipcRenderer.on('undo-completed', (event, result) => {
 
 ipcRenderer.on('redo-completed', (event, result) => {
 	const entry = result && result.entry ? result.entry : {};
+	if (entry.type === 'participation') {
+		notify.success(`${entry.personName} · ${entry.points} von 6 Punkten`, { title: 'Mitarbeit wiederhergestellt' });
+		return;
+	}
 	state = 2;
 	updateState();
 	showUpdatePanel({
@@ -992,6 +1001,7 @@ ipcRenderer.on('redo-completed', (event, result) => {
 });
 
 ipcRenderer.on('redo-failed', (event, result) => {
+	if (result?.error && !result.reason) return notify.error(result.error, { title: 'Wiederholen nicht möglich' });
 	const reason = result && result.reason;
 	showUpdatePanel({
 		title: 'Wiederholen nicht möglich',
@@ -1005,6 +1015,7 @@ ipcRenderer.on('redo-failed', (event, result) => {
 });
 
 ipcRenderer.on('undo-failed', (event, result) => {
+	if (result?.error && !result.reason) return notify.error(result.error, { title: 'Rückgängig nicht möglich' });
 	const reason = result && result.reason;
 	showUpdatePanel({
 		title: 'Rückgängig nicht möglich',
@@ -1022,7 +1033,7 @@ ipcRenderer.on('undo-failed', (event, result) => {
 ipcRenderer.on('session-protocol-empty', () => {
 	showUpdatePanel({
 		title: 'Kein Sitzungsprotokoll',
-		detail: 'In dieser Sitzung wurden noch keine Noten oder Joker erfasst.',
+		detail: 'In dieser Sitzung wurden noch keine Noten, Joker oder Mitarbeitspunkte erfasst.',
 		primaryVisible: false,
 		secondaryText: 'OK',
 		secondaryVisible: true,
@@ -1309,49 +1320,6 @@ ipcRenderer.on('absences-save-failed', (event, result) => {
 	});
 });
 
-ipcRenderer.on('backup-data', (event, backup, paths) => {
-	const entries = backup && backup.entries ? backup.entries.slice().reverse() : [];
-	const totalEntries = backup && Number.isFinite(backup.totalEntries) ? backup.totalEntries : entries.length;
-	_backupList.innerHTML = '';
-	_backupLocation.innerText = paths ? paths.backupPath : '';
-
-	if (entries.length === 0) {
-		const empty = document.createElement('p');
-		empty.className = 'backup-empty';
-		empty.innerText = 'Noch keine Backup-Einträge vorhanden.';
-		_backupList.appendChild(empty);
-	} else {
-		if (totalEntries > entries.length) {
-			const previewInfo = document.createElement('p');
-			previewInfo.className = 'backup-empty';
-			previewInfo.innerText = `Zeige die letzten ${entries.length} von ${totalEntries} Backup-Eintraegen.`;
-			_backupList.appendChild(previewInfo);
-		}
-
-		entries.forEach(entry => {
-			const item = document.createElement('div');
-			item.className = 'backup-item';
-
-			const title = document.createElement('strong');
-			title.innerText = entry.type === 'joker' ? 'Joker' : `Note ${entry.grade}`;
-
-			const details = document.createElement('p');
-			const createdAt = entry.createdAt ? new Date(entry.createdAt).toLocaleString('de-CH') : 'Unbekanntes Datum';
-			const status = entry.excelWriteSucceeded ? 'Excel gespeichert' : 'Excel nicht bestätigt';
-			details.innerText = `${createdAt} | ${entry.className || 'Keine Klasse'} | ${entry.personName || 'Unbekannt'} | ${status}`;
-
-			const file = document.createElement('small');
-			file.innerText = entry.filePath || '';
-
-			item.appendChild(title);
-			item.appendChild(details);
-			item.appendChild(file);
-			_backupList.appendChild(item);
-		});
-	}
-
-	openModal(_backupModal);
-});
 
 ipcRenderer.on('log-data', (event, logs, paths) => {
 	_logLocation.innerText = paths ? paths.logPath : '';
@@ -1504,6 +1472,13 @@ ipcRenderer.on('participation-entry-saved', (event, session) => {
 	setActiveTeachingSession(session);
 });
 
+ipcRenderer.on('participation-history-changed', (_event, session) => {
+	if (!session || session.id !== activeTeachingSession?.id) return;
+	activeTeachingSession = session;
+	renderParticipationStudents();
+	if (!_participationSummary.classList.contains('update-hidden')) ipcRenderer.send('get-participation-summary', session.className);
+});
+
 ipcRenderer.on('participation-entry-failed', () => {
 	showUpdatePanel({ title: 'Nicht gespeichert', detail: 'Der Mitarbeitseintrag konnte nicht gespeichert werden.', primaryVisible: false, secondaryText: 'OK', secondaryVisible: true });
 });
@@ -1633,10 +1608,11 @@ function showSessionArea(area) {
 
 function renderParticipationStudents() {
 	_participationStudentList.innerHTML = '';
-	const entryCounts = new Map();
+	const scores = new Map();
 	(activeTeachingSession.participationEntries || []).forEach(entry => {
 		const key = String(entry.studentId);
-		entryCounts.set(key, (entryCounts.get(key) || 0) + 1);
+		if (!scores.has(key)) scores.set(key, []);
+		scores.get(key).push(entry.points);
 	});
 	(activeTeachingSession.presentStudents || []).forEach(person => {
 		const button = document.createElement('button');
@@ -1644,8 +1620,10 @@ function renderParticipationStudents() {
 		const name = document.createElement('strong');
 		name.innerText = person.name;
 		const count = document.createElement('span');
-		const value = entryCounts.get(String(person.id)) || 0;
-		count.innerText = `${value} ${value === 1 ? 'Eintrag' : 'Einträge'}`;
+		const values = scores.get(String(person.id)) || [];
+		const number = `${values.length} ${values.length === 1 ? 'Eintrag' : 'Einträge'}`;
+		count.innerText = values.length ? `${number} · ${values.join(', ')} ${values.length === 1 && values[0] === 1 ? 'Punkt' : 'Punkte'}` : number;
+		count.title = count.innerText;
 		button.append(name, count);
 		button.addEventListener('click', () => openParticipationScore(person));
 		_participationStudentList.appendChild(button);
@@ -2194,7 +2172,7 @@ function openTeacherHelp(topic) {
 		'drawer-protocol': {
 			title: 'Protokoll',
 			paragraphs: [
-				'Backup anzeigen zeigt gespeicherte Backup-Einträge dieser Sitzung und Datei.',
+				'Backup anzeigen zeigt Noten, Joker, Hausaufgaben und mündliche Mitarbeit. Per Rechtsklick kannst du zum gewählten Stand zurückspringen oder einzelne Mitarbeitspunkte rückgängig machen.',
 				'Log anzeigen öffnet technische Meldungen, falls etwas geprüft werden muss.',
 				'Protokoll exportieren speichert das Sitzungsprotokoll als PDF und CSV.',
 				'Problem melden sendet einen bereinigten Fehlerbericht mit Kommentar und den letzten Logeinträgen.'

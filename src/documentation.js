@@ -1,6 +1,6 @@
 const fs=require('node:fs/promises');
 const path=require('node:path');
-const API_DOCUMENT_FILES=['docs/local-api.md','docs/assessment-api.md','docs/mail-service.md'];
+const API_DOCUMENT_FILES=['docs/local-api.md','docs/assessment-api.md','docs/mail-service.md','docs/versandtool.md'];
 async function apiMarkdown(appPath,version){
   const sections=await Promise.all(API_DOCUMENT_FILES.map(async file=>{
     const source=await fs.readFile(path.join(appPath,file),'utf8');
@@ -8,7 +8,7 @@ async function apiMarkdown(appPath,version){
     const content=source.split(/^## (?:Entwicklung und Prüfung|Betrieb und Tests)\s*$/m)[0];
     return content.trim().replace(/^(#{1,5}) /gm,'#$1 ');
   }));
-  return `# Repetierer – API-Dokumentation\n\nApp-Version: ${version}\n\nDiese Referenz beschreibt die lokale Lese-API, die Cloud-Umfrage und den Cloudmail-Versand. Beispiele enthalten keine persönlichen Zugangsdaten.\n\n`+sections.join('\n\n---\n\n')+'\n';
+  return `# Repetierer – API-Dokumentation\n\nApp-Version: ${version}\n\nDiese Referenz beschreibt die lokale Lese-API, die Cloud-Umfrage den Cloudmail-Versand und das Austauschformat für persönliche Einladungen. Beispiele enthalten keine persönlichen Zugangsdaten.\n\n`+sections.join('\n\n---\n\n')+'\n';
 }
 function registerDocumentation({app,ipcMain,dialog,BrowserWindow}){
   let exporting=false;

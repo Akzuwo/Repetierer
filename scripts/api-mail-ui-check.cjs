@@ -15,7 +15,7 @@ net.fetch=async(url,options)=>{
  }
  return originalFetch(url,options);
 };
-async function evaluate(code){return win.webContents.executeJavaScript(code);}
+async function evaluate(code){return require('./isolated-renderer.cjs').evaluate(win,code);}
 async function until(code){for(let i=0;i<100;i++){if(await evaluate(code))return;await pause(80);}throw new Error('Timeout: '+code);}
 async function click(selector){await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);await pause(400);const p=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...p});win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...p});await pause(150);}
 async function open(){await click('#settings-btn');await until(`!document.getElementById('content').dataset.pageMotion && document.getElementById('settings-view').checkVisibility()`);}
@@ -26,7 +26,7 @@ app.whenReady().then(async()=>{
  values.ASSESSMENT_API_URL='https://akzuwo.ch/app/services/repetierer/api';
  values.ASSESSMENT_TEACHER_TOKEN=require('../src/assessment/teacherCredentials').protectTeacherToken(values.ASSESSMENT_TEACHER_TOKEN,safeStorage);
  fs.writeFileSync(path.join(profile,'repetierer.env'),Object.entries(values).map(([k,v])=>k+'='+JSON.stringify(v)).join('\n'));
- win=new BrowserWindow({show:false,width:1100,height:800,webPreferences:{nodeIntegration:true,contextIsolation:false,offscreen:true}});
+ win=new BrowserWindow({show:false,width:1100,height:800,webPreferences:{...require('./isolated-renderer.cjs').preferences('index'),offscreen:true}});
  await win.loadFile(path.join(__dirname,'../public/index.html'));
  await until(`document.getElementById('assessment-api-status').textContent.includes('Erreichbar')`);
  assert.ok(connectionChecks>0,'Connection is authenticated at app startup before opening settings');
