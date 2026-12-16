@@ -77,8 +77,25 @@ async function extraAudit() {
  const missing = all.filter(id=>!auditCovered.has(id));
  assert.deepEqual(missing,[], 'Every modal has a screenshot');
 }
+async function auditChooseAssessmentClass() {
+ const selector='#assessment-class-list [data-assessment-class="L23a"]';
+ await waitFor(`document.querySelector('${selector}')?.checkVisibility() && !document.getElementById('content').dataset.pageMotion`);
+ await evaluate(`document.querySelector('${selector}').click()`);
+}
+async function auditRoundsReady() {
+ await waitFor(`document.querySelector('#assessment-add-round-btn:enabled')?.checkVisibility() && !document.getElementById('content').dataset.pageMotion`);
+}
+async function auditCreateRoundDialog() {
+ await click('assessment-add-round-btn');
+ await waitFor(`!!document.querySelector('#assessment-create-modal.modal-open')`);
+ await pause(150);
+ await shot('beurteilungen-runde-erstellen');
+ await click('assessment-create-cancel');
+ await waitFor(`!document.getElementById('assessment-create-modal').checkVisibility()`);
+}
 async function assessmentAudit() {
  await cleanAudit();
+ win.webContents.send('classes',['L23a','M24b'],'Unterricht.xlsx');
  // Same renderer and store; control backend responses only for rare round states.
  let mode='open';
  ipcMain.removeHandler('assessment:get-overview');ipcMain.handle('assessment:get-overview',()=>ok(presentClass(assessmentStore.getClassContext(workbook,'L23a',students))));
@@ -90,8 +107,9 @@ async function assessmentAudit() {
   if(mode==='conflicts') {v.round.unmatchedResponses=[{name:'Anna M.',email:'anna@example.invalid',externalResponseId:'unmatched'}];v.round.duplicates=[{email:'max@example.invalid',count:2,selectedResponseId:'latest',responses:[{externalResponseId:'older',timestamp:'2026-10-19T10:00:00Z'},{externalResponseId:'latest',timestamp:'2026-10-20T10:00:00Z'}]}];v.summary.duplicateCount=1;v.summary.lastSyncStatus='failed';v.summary.lastSyncResult={invalid:1,ignoredRound:1};}
   return ok(v);
  });
- await click('assessment-nav-btn');await pause(300);await shot('beurteilungen-klassenwahl');
- await evaluate(`(()=>{const s=document.getElementById('assessment-class-select');s.value='L23a';s.dispatchEvent(new Event('change'));})()`);await waitFor(`!!document.querySelector('[data-round-id]')`);await shot('beurteilungen-rundenliste');
+ await click('assessment-nav-btn');await waitFor(`document.getElementById('assessment-class-list').checkVisibility() && !document.getElementById('content').dataset.pageMotion`);await shot('beurteilungen-klassenwahl');
+ await auditChooseAssessmentClass();await auditRoundsReady();await waitFor(`!!document.querySelector('[data-round-id]')`);await shot('beurteilungen-rundenliste');
+ await auditCreateRoundDialog();
  const open=async()=>{await evaluate(`document.querySelector('[data-round-id]').click()`);await waitFor(`!!document.getElementById('assessment-teacher-btn')`);};
  await open();await shot('beurteilungen-runde-offen');
  await evaluate(`document.querySelector('.assessment-danger-zone').open=true`);await shot('beurteilungen-weitere-aktionen');

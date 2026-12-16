@@ -5,7 +5,7 @@ function initQuestions(){
  if(modal)return;
  modal=document.createElement('div');modal.id='question-modal';modal.className='modal';
  modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-labelledby','question-title');modal.setAttribute('aria-describedby','question-content');modal.setAttribute('aria-hidden','true');
- modal.innerHTML='<div class="modal-content question-content"><h2 id="question-title"></h2><p id="question-content"></p><div class="modal-buttons"><button type="button" class="btn-2" id="question-button1"></button><button type="button" class="btn-2" id="question-button2"></button></div></div>';
+ modal.innerHTML='<div class="modal-content question-content"><h2 id="question-title"></h2><p id="question-content"></p><div class="modal-buttons"><button type="button" class="action-button action-secondary" id="question-button1"></button><button type="button" class="action-button action-secondary" id="question-button2"></button></div></div>';
  document.getElementById('container').append(modal);
  modal.querySelector('#question-button1').addEventListener('click',event=>{if(event.detail<2)settle('button1','button');});
  modal.querySelector('#question-button2').addEventListener('click',event=>{if(event.detail<2)settle('button2','button');});
@@ -36,8 +36,7 @@ function next(){
  modal.querySelector('h2').textContent=options.title;
  const text=modal.querySelector('p');text.textContent=options.content;
  for(let index=1;index<=2;index++){
-  const button=modal.querySelector(`#question-button${index}`);button.textContent=options.buttons[index-1];button.className='btn-2 question-action';
-  if(button.hasAttribute('data-glass'))button.classList.add('crystal-glass');
+  const button=modal.querySelector(`#question-button${index}`);button.textContent=options.buttons[index-1];button.className='action-button question-action '+(options.destructive===index?'action-danger':options.highlight===index?'action-primary':'action-secondary');
   button.classList.toggle('question-highlight',options.highlight===index);button.classList.toggle('question-danger',options.destructive===index);
  }
  motion.openDialog(modal);window.repetiererKristall?.refresh();

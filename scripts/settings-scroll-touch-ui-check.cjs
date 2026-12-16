@@ -50,7 +50,7 @@ module.exports = async function ({win, evaluate, waitFor, shot, pause}) {
   for (const panel of ['global','class']) {
     if (panel==='class') {await mouse('#settings-class-tab'); await settled();}
     const frames=await scrollFrames(panel);
-    assert.ok(frames.moved>0,'The scroll effect ran for '+panel);
+    if(panel==='class')assert.ok(frames.moved>0,'The scroll effect ran for '+panel);
     assert.deepEqual(frames.mismatches,[],panel+': shader and HTML stay together during entry, exit and reversal');
     await shot('settings-scroll-'+panel);
   }
@@ -67,7 +67,7 @@ module.exports = async function ({win, evaluate, waitFor, shot, pause}) {
   await cdp('Input.dispatchMouseEvent',{type:'mouseWheel',x:850,y:430,deltaY:110,deltaX:0});
   await waitFor(`document.querySelector('#settings-view .settings-scroll-area').scrollTop>40`);
   await pause(120);
-  assert.ok(await evaluate(`document.getElementById('settings-class-picker').getBoundingClientRect().top<${pickerBefore}-40`),'Class picker scrolls with its panel');
+  assert.ok(await evaluate(`document.getElementById('settings-class-picker').getBoundingClientRect().top===${pickerBefore}`),'Class picker remains fixed in navigation');
   assert.deepEqual(await chrome(),fixedBefore,'Heading, back action and navigation stay fixed');
   assert.equal(await evaluate(`document.querySelector('#settings-class-picker .liquid-select-trigger').getAttribute('aria-expanded')`),'false');
   await evaluate(`document.querySelector('#settings-view .settings-scroll-area').scrollTop=0`); await pause(100);
@@ -95,6 +95,7 @@ module.exports = async function ({win, evaluate, waitFor, shot, pause}) {
   assert.ok(await evaluate(`touchAudit.some(e=>e.trusted && e.type==='touch')`),'Browser delivered real touch pointer input');
   await settled();
   await mouse('#settings-btn'); await settled();
+  await mouse('[data-category=homework]'); await settled();
   // Test a toggle and range on the same desktop touch path.
   await evaluate(`document.querySelector('#settings-view .settings-scroll-area').scrollTop=0`); await pause(100);
   const old=await evaluate(`document.getElementById('homework-enabled-setting').checked`);
@@ -114,8 +115,8 @@ module.exports = async function ({win, evaluate, waitFor, shot, pause}) {
   assert.equal(await evaluate(`[...document.querySelectorAll('#settings-class-rules > *')].some(e=>!!e.style.translate)`),false);
   await shot('settings-scroll-reduced-motion');
   win.setSize(1440,900); await pause(140);
-  assert.ok(await evaluate(`document.getElementById('settings-class-picker').closest('.settings-scroll-area')!==null`));
+  assert.ok(await evaluate(`document.getElementById('settings-class-picker').closest('#settings-navdock')!==null`));
   assert.equal(await evaluate(`(() => {const r=repetiererKristall.renderer,before=r.canvas.toDataURL();r.draw();return before===r.canvas.toDataURL();})()`),true,'Reduced-motion resize leaves the current optical frame painted');
   await shot('settings-scroll-desktop-large');
-  console.log('SETTINGS_SCROLL_TOUCH_UI_PASS: same-frame shader geometry, both panels, bidirectional scroll, moving class picker, fixed chrome, menu closure, trusted desktop touch, one activation, toggle/range and reduced motion');
+  console.log('SETTINGS_SCROLL_TOUCH_UI_PASS: same-frame shader geometry, both panels, bidirectional scroll, fixed class picker, fixed chrome, menu closure, trusted desktop touch, one activation, toggle/range and reduced motion');
 };

@@ -135,6 +135,27 @@ function animate(element, build, finish) {
 	build(timeline);
 }
 
+// Form dialogs own backdrop dismissal, including periods with a pending write.
+function bindDialogControls(modal, cancelDialog, blocked) {
+	modal.addEventListener('click', event => {
+		if (event.target !== modal) return;
+		event.stopImmediatePropagation();
+		if (!blocked()) cancelDialog();
+	}, true);
+	modal.addEventListener('keydown', event => {
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			if (!blocked()) cancelDialog();
+		}
+		if (event.key !== 'Tab') return;
+		const controls = modal.querySelectorAll('input:not(:disabled),button:not(:disabled),[tabindex="0"]');
+		const first = controls[0], last = controls[controls.length - 1];
+		if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+		else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+	});
+}
+
 function openDialog(modal) {
 	if (!modal) return;
 	const wasVisible = modal.style.display === 'flex';
@@ -315,4 +336,4 @@ function initUiMotion() {
 	}, { once: true });
 }
 
-module.exports = { initUiMotion, refreshScrollEffects, openDialog, closeDialog, setDrawerOpen, changeDrawerView, revealView, exitView, revealStudent, minimizeWindow, restoreWindow, cancel, pageChange, pageHandler, beginPageChange, setGradingVisible, confirmScore, bindDisclosure };
+module.exports = { initUiMotion, refreshScrollEffects, openDialog, closeDialog, bindDialogControls, setDrawerOpen, changeDrawerView, revealView, exitView, revealStudent, minimizeWindow, restoreWindow, cancel, pageChange, pageHandler, beginPageChange, setGradingVisible, confirmScore, bindDisclosure };

@@ -3,6 +3,8 @@ const motion=require('./uiMotion'),notify=require('./notifications');
 const {dossierHtml}=require('../src/studentDossierView');
 const page=document.getElementById('dossiers-view'),body=document.getElementById('dossiers-body'),heading=document.getElementById('dossiers-heading'),back=document.getElementById('dossiers-back');
 const exportButton=document.getElementById('dossiers-export-btn');
+const emailModal=document.getElementById('dossier-email-modal'),emailForm=emailModal.querySelector('form'),emailInput=document.getElementById('dossier-email-input');
+let emailEdit=null;
 let data=null,className='',studentId=null,request=0,exporting=false,optionMode='export';
 const exportModal=document.createElement('div');
 exportModal.className='modal';exportModal.id='dossiers-export-modal';
@@ -11,7 +13,7 @@ exportModal.innerHTML='<div class="modal-content dossier-export-content"><h2 id=
 document.body.append(exportModal);
 function closeExport(afterClose){motion.closeDialog(exportModal,()=>{if(!page.classList.contains('update-hidden')&&!exportButton.disabled)exportButton.focus({preventScroll:true});afterClose?.();});}
 function cancelDisclosures(){body.querySelectorAll('.dossier-assessment').forEach(details=>motion.cancel(details));}
-function dismiss(){page.classList.add('update-hidden');document.getElementById('dossiers-nav-btn').removeAttribute('aria-current');request++;cancelDisclosures();closeExport();}
+function dismiss(){page.classList.add('update-hidden');document.getElementById('dossiers-nav-btn').removeAttribute('aria-current');request++;cancelDisclosures();closeEmailEditor();closeExport();}
 window.dismissStudentDossiers=dismiss;
 window.isStudentDossierOpen=()=>!page.classList.contains('update-hidden');
 function button(text,action,className='btn-2'){const b=document.createElement('button');b.type='button';b.className=className;b.textContent=text;b.onclick=action;return b;}
@@ -31,7 +33,7 @@ async function openPage(){
   document.querySelectorAll('#drawer [aria-current]').forEach(e=>e.removeAttribute('aria-current'));
   document.getElementById('dossiers-nav-btn').setAttribute('aria-current','page');
   page.classList.remove('update-hidden');motion.setDrawerOpen(false);
-  closeExport();cancelDisclosures();data=null;exportButton.disabled=true;
+  closeEmailEditor();closeExport();cancelDisclosures();data=null;exportButton.disabled=true;
   className='';studentId=null;heading.textContent='Schülerakten';back.hidden=true;
   body.textContent='Schülerakten werden geladen …';body.setAttribute('aria-busy','true');
   const id=++request;
@@ -59,24 +61,52 @@ function contactEditor(student){
   const section=document.createElement('section');section.className='dossier-contact dossier-section';
   const label=document.createElement('h3');label.textContent='E-Mail-Adresse';
   const current=document.createElement('p');current.id='dossier-current-email';current.textContent=student.email||'Noch keine E-Mail-Adresse erfasst.';
-  const hint=document.createElement('p');hint.id='dossier-email-hint';hint.textContent='Eine spätere neue Schülerangabe aus der Selbstbeurteilung ersetzt auch eine manuell bearbeitete Adresse.';
-  const edit=button('Adresse bearbeiten',()=>{form.hidden=false;edit.hidden=true;input.focus();input.select();});edit.id='dossier-email-edit';
-  const form=document.createElement('form');form.hidden=true;form.className='dossier-email-form';
-  const fieldLabel=document.createElement('label');fieldLabel.htmlFor='dossier-email-input';fieldLabel.textContent='Aktuelle E-Mail-Adresse';
-  const input=document.createElement('input');input.id='dossier-email-input';input.type='email';input.required=true;input.maxLength=254;input.autocomplete='off';input.value=student.email;input.setAttribute('aria-describedby',hint.id);
-  const actions=document.createElement('div');actions.className='dossier-contact-actions';
-  const save=button('Speichern',null);save.id='dossier-email-save';save.type='submit';
-  const cancel=button('Abbrechen',()=>{input.value=student.email;form.hidden=true;edit.hidden=false;edit.focus();});
-  actions.append(cancel,save);form.append(fieldLabel,input,actions);
-  form.onsubmit=async event=>{
-    event.preventDefault();if(exporting||!form.reportValidity())return;
-    const args={...context('student'),email:input.value,expectedEmail:student.email},id=request;setBusy(true);
-    try{const result=await ipcRenderer.invoke('dossiers:set-email',args);if(!result.ok)throw new Error(result.error);notify.success('E-Mail-Adresse gespeichert.',{title:'Schülerakte'});if(id===request){student.email=result.email;current.textContent=result.email;form.hidden=true;edit.hidden=false;edit.focus();}}
-    catch(error){notify.error(error.message,{title:'E-Mail-Adresse'});}
-    finally{setBusy(false);if(id===request&&form.hidden)edit.focus({preventScroll:true});}
-  };
-  section.append(label,current,hint,edit,form);return section;
+  const hint=document.createElement('p');hint.id='dossier-email-hint';hint.textContent='Eine neue E-Mail-Adresse aus der Selbstbeurteilung ersetzt die hier gespeicherte Adresse.';
+  const edit=button('Adresse bearbeiten',()=>openEmailEditor(student),'action-button action-inline');
+  edit.id='dossier-email-edit';edit.setAttribute('aria-haspopup','dialog');edit.setAttribute('aria-controls',emailModal.id);edit.setAttribute('aria-describedby',hint.id);
+  section.append(label,current,hint,edit);return section;
 }
+function openEmailEditor(student){
+  if(emailEdit||exporting||!data)return;
+  emailEdit={student,args:{...context('student'),expectedEmail:student.email},id:request};
+  document.getElementById('dossier-email-name').textContent=student.name;
+  emailInput.value=student.email||'';
+  motion.openDialog(emailModal);window.repetiererKristall?.refresh();
+  emailInput.focus({preventScroll:true});emailInput.select();
+}
+function closeEmailEditor(){
+  if(!emailEdit)return;
+  motion.closeDialog(emailModal,()=>{
+    const {id,refresh}=emailEdit;emailEdit=null;
+    emailForm.reset();document.getElementById('dossier-email-name').textContent='';
+    if(id!==request||page.classList.contains('update-hidden'))return;
+    document.getElementById('dossier-email-edit')?.focus({preventScroll:true});
+    if(refresh)refreshDossiers();
+  });
+}
+emailForm.onsubmit=async event=>{
+  event.preventDefault();
+  const edit=emailEdit;
+  if(!edit||edit.id!==request||exporting||!emailModal.classList.contains('modal-open')||!emailForm.reportValidity())return;
+  setBusy(true);emailForm.setAttribute('aria-busy','true');
+  for(const control of emailForm.elements)control.disabled=true;
+  let result;
+  try{
+    result=await ipcRenderer.invoke('dossiers:set-email',{...edit.args,email:emailInput.value});
+    if(!result.ok)throw new Error(result.error);
+  }catch(error){
+    notify.error(error.message,{title:'E-Mail-Adresse'});
+  }finally{
+    for(const control of emailForm.elements)control.disabled=false;
+    emailForm.removeAttribute('aria-busy');setBusy(false);
+  }
+  if(edit.id!==request||edit!==emailEdit)return;
+  if(!result?.ok){emailInput.focus({preventScroll:true});return;}
+  edit.student.email=result.email;
+  document.getElementById('dossier-current-email').textContent=result.email;
+  notify.success('E-Mail-Adresse gespeichert.',{title:'Schülerakte'});
+  closeEmailEditor();
+};
 function setBusy(value){
   exporting=value;page.setAttribute('aria-busy',String(value));
   body.querySelectorAll('button,input').forEach(b=>b.disabled=value);back.disabled=value;exportButton.disabled=value||!data;
@@ -134,15 +164,9 @@ async function sendMail(args,token){
 }
 exportButton.onclick=showExport;
 document.getElementById('dossiers-export-cancel').onclick=()=>closeExport();
-exportModal.addEventListener('click',event=>{if(event.target===exportModal)closeExport();});
-exportModal.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeExport();}
-  if(event.key==='Tab'){
-    const buttons=[...exportModal.querySelectorAll('button:not(:disabled),[tabindex="0"]')],first=buttons[0],last=buttons.at(-1);
-    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
-    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
-  }
-});
+document.getElementById('dossier-email-cancel').onclick=closeEmailEditor;
+motion.bindDialogControls(exportModal,()=>closeExport(),()=>exporting);
+motion.bindDialogControls(emailModal,closeEmailEditor,()=>exporting);
 async function exportPdf(scope){
   if(exporting||!data||page.classList.contains('update-hidden'))return;exporting=true;page.setAttribute('aria-busy','true');body.querySelectorAll('button').forEach(b=>b.disabled=true);back.disabled=exportButton.disabled=true;
   try{const result=await ipcRenderer.invoke('dossiers:export',{scope,className,studentId,filePath:data.filePath,fingerprint:data.fingerprint,studentName:data.classes.find(c=>c.name===className)?.students.find(s=>s.id===studentId)?.name});if(!result.ok)throw new Error(`${result.error}${result.count?` ${result.count} Dokument(e) wurden bereits gespeichert.`:''}`);if(!result.cancelled)notify.success(`${result.count} Schülerakte(n) als PDF exportiert.`,{title:'Export'});}
@@ -151,6 +175,16 @@ async function exportPdf(scope){
 }
 back.onclick=()=>change(()=>{if(studentId!==null)studentId=null;else className='';render();});
 document.getElementById('dossiers-nav-btn').onclick=open;
-ipcRenderer.on('classes',()=>{if(!page.classList.contains('update-hidden')){request++;data=null;exportButton.disabled=true;closeExport();if(!exporting)open();}});
+ipcRenderer.on('classes',()=>{if(!page.classList.contains('update-hidden')){request++;data=null;exportButton.disabled=true;closeEmailEditor();closeExport();if(!exporting)open();}});
 
-ipcRenderer.on('assessment:auto-synced',async()=>{if(!data||exporting||page.classList.contains('update-hidden')||body.querySelector('.dossier-email-form:not([hidden])'))return;const id=++request;const result=await ipcRenderer.invoke('dossiers:get');if(id===request&&result.ok){data=result.data;render();}});
+async function refreshDossiers(){
+  if(emailEdit){emailEdit.refresh=true;return;}
+  if(!data||exporting||page.classList.contains('update-hidden'))return;
+  const id=++request,result=await ipcRenderer.invoke('dossiers:get');
+  if(id!==request||!result.ok)return;
+  if(emailEdit){emailEdit.refresh=true;return;}
+  const restoreFocus=document.activeElement.id==='dossier-email-edit';
+  data=result.data;render();
+  if(restoreFocus)document.getElementById('dossier-email-edit')?.focus({preventScroll:true});
+}
+ipcRenderer.on('assessment:auto-synced',refreshDossiers);

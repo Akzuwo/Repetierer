@@ -48,7 +48,9 @@ test('locked Excel queues distinct presentations with the correct joker threshol
  const f=await fixture();await migrate();const before=fs.readFileSync(f.file),lock=path.join(f.dir,'~$class.xlsx');fs.writeFileSync(lock,'lock');
  const first=await save(5);assert.equal(first.excelWriteSucceeded,false);storage.addPendingExcelEntry(storage.addBackupEntry(first));
  const second=await save(6);assert.equal(second.awardExtraJoker,true);storage.addPendingExcelEntry(storage.addBackupEntry(second));assert.deepEqual(fs.readFileSync(f.file),before);fs.unlinkSync(lock);
- const pending=storage.getPendingExcelEntries().filter(e=>e.filePath===f.file);assert.equal((await new Promise(r=>program.applyPendingExcelEntries(pending,r))).applied.length,2);
+ const pending=storage.getPendingExcelEntries().filter(e=>e.filePath===f.file);
+ assert.deepEqual(pending.map(e=>e.voluntary),[true,true]);
+ assert.equal((await new Promise(r=>program.applyPendingExcelEntries(pending,r))).applied.length,2);
  assert.equal(program.getHomeworkPersons()[0].homework.length,2);assert.equal(program.getHomeworkPersons()[0].joker,2);
  await new Promise(r=>program.applyPendingExcelEntries(pending,r));assert.equal(program.getHomeworkPersons()[0].homework.length,2);assert.equal(program.getHomeworkPersons()[0].joker,2);
  storage.removePendingExcelEntries(pending.map(e=>e.id));
@@ -119,6 +121,16 @@ test('workbook migration completes remaining classes and preserves existing home
  const stable=fs.readFileSync(f.file);assert.equal((await migrate()).alreadyMigrated,true);assert.deepEqual(fs.readFileSync(f.file),stable);
 });
 
- test('voluntary flags survive workbook storage, undo and redo; legacy entries remain unknown',async()=>{
- const f=await fixture();await migrate();const entry=await new Promise(r=>program.saveHomework(0,5,r,true));assert.equal(program.getHomeworkPersons()[0].homework[0].voluntary,true);await new Promise(r=>program.undoLastExcelEntry(entry,r));await new Promise(r=>program.redoExcelEntry(entry,r));assert.equal(program.getHomeworkPersons()[0].homework[0].voluntary,true);await save(4);assert.equal(program.getHomeworkPersons()[0].homework[1].voluntary,null);
- });
+test('presentations are always voluntary, including after undo and redo or a legacy false argument',async()=>{
+ const f=await fixture();await migrate();
+ const entry=await save(5);
+ assert.equal(entry.voluntary,true);
+ assert.equal((await new Promise(r=>program.undoLastExcelEntry(entry,r))).success,true);
+ assert.equal((await new Promise(r=>program.redoExcelEntry(entry,r))).success,true);
+ const second=await new Promise(r=>program.saveHomework(0,4,r,false));
+ assert.equal(second.voluntary,true);
+ const sheet=(await read(f.file)).getWorksheet('3a');
+ const stored=homework.layout(sheet).slots.slice(0,2).map(slot=>JSON.parse(sheet.getCell(6,slot.meta).value));
+ assert.deepEqual(stored.map(e=>e.voluntary),[true,true]);
+ assert.deepEqual(program.getStudentGradeHistory('3a',0).homeworkGrades.map(e=>e.voluntary),[true,true]);
+});

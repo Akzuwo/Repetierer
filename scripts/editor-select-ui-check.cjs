@@ -15,7 +15,6 @@ module.exports = async function({win,evaluate,waitFor,shot,pause}) {
 		if(failSave){failSave=false;event.reply('editor-persons-save-failed',{reason:'excel-locked'},args);return;}
 		program.saveEditorPersons(people,result=>event.reply(result.success?'editor-persons-saved':'editor-persons-save-failed',{...result,persons:program.getClassPersons(args.className)},args),args.className);
 	});
-	ipcMain.handle('assessment:get-overview',(_event,args)=>({ok:true,data:{name:args.className,students:[],rounds:[]}}));
 	ipcMain.on('get-class-statistics',event=>event.reply('class-statistics-data',program.getClassStatistics()));
 	const click = id => evaluate(`document.getElementById(${JSON.stringify(id)}).click()`);
 	const trigger = id => `document.getElementById('${id}').closest('.liquid-select').querySelector('button')`;
@@ -53,8 +52,8 @@ module.exports = async function({win,evaluate,waitFor,shot,pause}) {
 	await click('excel-editor-close-btn');await waitFor(`document.getElementById('excel-editor-discard').checkVisibility()`);
 	await click('excel-editor-discard-btn');await done();
 	assert.equal(await evaluate(`document.getElementById('excel-editor-view').classList.contains('update-hidden')`),true);
-	await click('assessment-nav-btn');await done();
-	const native='assessment-class-select';
+	await click('excel-editor-btn');await waitFor(`document.querySelectorAll('.excel-editor-item').length===24`);await done();
+	const native='excel-editor-class-select';
 	const started=await evaluate(`(()=>{const b=${trigger(native)};b.click();return require('./vendor/ui-motion').gsap.getTweensOf(document.getElementById(b.getAttribute('aria-controls'))).length>0})()`);
 	await waitFor(`${trigger(native)}.getAttribute('aria-expanded')==='true'`);
 	const menuId=await evaluate(`${trigger(native)}.getAttribute('aria-controls')`);
@@ -72,12 +71,12 @@ module.exports = async function({win,evaluate,waitFor,shot,pause}) {
 	assert.equal(await evaluate(`document.documentElement.dataset.renderer`),'webgl','A menu context loss leaves the main app renderer intact');
 	await evaluate(`window.menuLost.restoreContext()`);
 	await waitFor(`document.getElementById('${menuId}').dataset.layerRenderer==='webgl'`);
-	await shot('assessment-custom-dropdown-desktop');
+	await shot('editor-custom-dropdown-desktop');
 	const inset=await evaluate(`(()=>{const b=${trigger(native)}.getBoundingClientRect(),a=${trigger(native)}.querySelector('svg').getBoundingClientRect();return b.right-a.right})()`);
 	assert.ok(inset>=18&&inset<30,`Chevron safe inset ${inset}`);
 	await evaluate(`${trigger(native)}.focus()`);
 	for(const keyCode of ['End','Enter']){win.webContents.sendInputEvent({type:'keyDown',keyCode});win.webContents.sendInputEvent({type:'keyUp',keyCode});}
-	await waitFor(`document.getElementById('${native}').value==='Klasse P'`);
+	await waitFor(`document.getElementById('${native}').value==='Klasse P' && document.querySelector('.excel-editor-item input')?.value.includes('Klasse P')`);
 	assert.equal(await evaluate(`${trigger(native)}.textContent.trim()`),'Klasse P');
 	await evaluate(`${trigger(native)}.click()`);await pause(50);
 	win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});

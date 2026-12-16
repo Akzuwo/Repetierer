@@ -119,6 +119,7 @@ async function verifyModalCenters() {
 		return results;
 	})()`);
 	assert.ok(results.length >= 19, 'All existing dialogs are covered; settings and Excel editor are pages');
+	assert.ok(results.some(item=>item.id==='assessment-create-modal'),'Round creation is a centred dialog');
 	assert.equal(results.some(item=>item.id==='excel-editor-modal'),false,'The Excel editor is no longer a dialog');
 	assert.deepEqual(results.filter(item => item.x > 1 || item.y > 1 || !item.inside), [], 'Dialog boxes are centered and remain in the viewport');
 	return results.length;
@@ -186,6 +187,16 @@ async function main() {
 	await shot('home-empty');
 	assert.equal(await evaluate(`document.getElementById('session-open-file-btn').dataset.glass`), 'pill');
 	assert.equal(await evaluate(`getComputedStyle(document.getElementById('session-open-file-btn')).backgroundColor`), 'rgba(0, 0, 0, 0)', 'WebGL owns the glass fill');
+	await click('assessment-nav-btn');
+	await waitFor(`document.getElementById('assessment-file-empty').checkVisibility() && !document.getElementById('content').dataset.pageMotion`);
+	assert.equal(await evaluate(`document.getElementById('assessment-add-round-btn').checkVisibility()`),false,'No round can be created before choosing a class');
+	await click('assessment-open-file-btn');
+	await click('assessment-import-btn');
+	for(let attempt=0;attempt<100&&(fileRequests<2||importRequests<2);attempt++)await pause(30);
+	assert.equal(fileRequests,2,'The empty assessment picker opens the same file dialog');
+	assert.equal(importRequests,2,'The empty assessment picker shares the class import action');
+	await click('repetition-nav-btn');
+	await waitFor(`document.getElementById('session-file-empty').checkVisibility() && !document.getElementById('content').dataset.pageMotion`);
 	win.webContents.send('classes', ['L23a', 'M24b', 'K25c', 'B26a', 'B26b', 'L24a'], 'C:\\Beispiel\\Unterricht.xlsx');
 	await waitFor(`document.querySelectorAll('#class-list button').length === 6`);
 	assert.equal(await visible('session-file-empty'), false);
@@ -294,20 +305,34 @@ async function main() {
 	await evaluate(`require('./uiMotion').closeDialog(document.getElementById('update-panel'))`);
 
 	// Skeletons persist while the actual read is pending and disappear on completion.
+	const classButton = `document.querySelector('#assessment-class-list [data-assessment-class="L23a"]')`;
+	const roundsReady = () => waitFor(`document.getElementById('assessment-add-round-btn').checkVisibility() && !document.getElementById('assessment-add-round-btn').disabled && !document.getElementById('content').dataset.pageMotion`);
+	async function chooseAssessmentClass() {
+		await waitFor(`${classButton}?.checkVisibility() && !document.getElementById('content').dataset.pageMotion`);
+		await evaluate(`${classButton}.click()`);
+		await waitFor(`document.querySelector('#assessment-body .ui-skeleton-state')?.checkVisibility() && document.getElementById('assessment-body').getAttribute('aria-busy') === 'true'`);
+	}
+	async function finishOverviewRead() {
+		// The renderer can expose its skeleton before the IPC request reaches the main process.
+		for(let attempt=0;attempt<100&&!overviewResolve;attempt++)await pause(30);
+		assert.equal(typeof overviewResolve,'function','The overview must issue a fresh IPC request');
+		overviewResolve();
+		overviewResolve=null;
+	}
 	await click('assessment-nav-btn');
- await waitFor(`!document.getElementById('assessment-view').classList.contains('update-hidden') && !document.getElementById('content').dataset.pageMotion`);
-	await evaluate(`(() => { const select = document.getElementById('assessment-class-select'); select.value = 'L23a'; select.dispatchEvent(new Event('change')); })()`);
-	await waitFor(`!!document.querySelector('#assessment-body .ui-skeleton-state')`);
-	assert.equal(await evaluate(`document.getElementById('assessment-class-select').disabled`), true);
+	await chooseAssessmentClass();
+	assert.equal(await evaluate(`document.getElementById('assessment-back-btn').disabled`), true,'Class navigation is disabled while loading');
 	await shot('assessment-loading');
-	overviewResolve();
-	await waitFor(`!!document.getElementById('assessment-create-round-btn')`);
+	await finishOverviewRead();
+	await roundsReady();
+	assert.equal(await evaluate(`document.getElementById('assessment-round-title').checkVisibility()`),false,'The creation form is hidden on the rounds page');
 	// Comments open only by choice, independently of ratings, and survive saving.
 	showCommentRound=true;
-	await evaluate(`document.getElementById('assessment-class-select').dispatchEvent(new Event('change'))`);
-	await waitFor(`document.getElementById('assessment-body').getAttribute('aria-busy') === 'true'`);
-	overviewResolve();
-	await waitFor(`!!document.querySelector('[data-round-id]')`);
+	await click('assessment-back-btn');
+	await chooseAssessmentClass();
+	await finishOverviewRead();
+	await roundsReady();
+	await waitFor(`document.querySelector('[data-round-id]')?.checkVisibility()`);
 	await evaluate(`document.querySelector('[data-round-id]').click()`);
 	await waitFor(`!!document.getElementById('assessment-teacher-btn')`);
 	await click('assessment-teacher-btn');
@@ -338,23 +363,23 @@ async function main() {
 	await click('assessment-back-btn');
 	await waitFor(`document.getElementById('assessment-body').getAttribute('aria-busy') === 'true'`);
 	showCommentRound=false;
-	overviewResolve();
-	await waitFor(`!!document.getElementById('assessment-create-round-btn')`);
+	await finishOverviewRead();
+	await roundsReady();
 	assert.equal(await evaluate(`document.getElementById('assessment-body').getAttribute('aria-busy')`), 'false');
 	assert.equal(await evaluate(`document.getElementById('assessment-body').inert`), false);
 	await shot('assessment-overview');
 
 	// A failed read presents a working retry instead of leaving the screen stuck.
 	failOverview = true;
-	await evaluate(`document.getElementById('assessment-class-select').dispatchEvent(new Event('change'))`);
-	await waitFor(`!!document.querySelector('.ui-skeleton-state')`);
-	overviewResolve();
+	await click('assessment-back-btn');
+	await chooseAssessmentClass();
+	await finishOverviewRead();
 	await waitFor(`!!document.getElementById('assessment-retry-btn')`);
 	failOverview = false;
 	await click('assessment-retry-btn');
 	await waitFor(`!!document.querySelector('.ui-skeleton-state')`);
-	overviewResolve();
-	await waitFor(`!!document.getElementById('assessment-create-round-btn')`);
+	await finishOverviewRead();
+	await roundsReady();
 	await click('stats-view-btn');
 	await waitFor(`!!document.querySelector('#stats-list .ui-skeleton-state')`);
 	assert.equal(await visible('assessment-view'), false, 'Navigation shows one main view');

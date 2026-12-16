@@ -30,20 +30,20 @@ async function main(){
  assert.equal(await evaluate(`document.getElementById('settings-class-select').disabled`),false);
  await evaluate(`window.scopeMotion=[];new MutationObserver(records=>records.forEach(r=>{window.scopeMotion.push(r.oldValue,document.getElementById('content').dataset.pageMotion)})).observe(document.getElementById('content'),{attributes:true,attributeOldValue:true,attributeFilter:['data-page-motion']})`);
  const scopeDock=await evaluate(`(()=>{const r=document.getElementById('settings-navdock').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`);
- await click('#settings-class-tab');await settle();
- assert.equal(await evaluate(`scopeMotion.includes('exit') && scopeMotion.includes('enter')`),true,'Settings scope uses the shared page transition');
+ await click('[data-category=homework]');await settle();
+ assert.equal(await evaluate(`document.querySelector('#settings-navdock [aria-current=page]').dataset.category`),'homework','Category changes keep navigation stationary');
  await evaluate(`document.getElementById('settings-global-tab').click();document.getElementById('settings-class-tab').click();document.getElementById('settings-global-tab').click()`);await settle();
  assert.equal(await evaluate(`document.getElementById('settings-global-tab').getAttribute('aria-selected')`),'true','Latest scope wins during interrupted transitions');
- await click('#settings-class-tab');await settle();
+ await click('[data-category=homework]');await settle();
  assert.deepEqual(await evaluate(`(()=>{const r=document.getElementById('settings-navdock').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`),scopeDock,'Settings dock remains fixed');
- assert.equal(await evaluate(`document.getElementById('settings-class-tab').getAttribute('aria-selected')`),'true');
+ assert.equal(await evaluate(`document.querySelector('[data-category=homework]').getAttribute('aria-selected')`),'true');
  assert.equal(await evaluate(`getComputedStyle(document.getElementById('settings-navdock')).webkitAppRegion`),'no-drag','Dock must accept native clicks instead of dragging the window');
  assert.equal(await evaluate(`document.getElementById('settings-class-rules').disabled`),true);
  assert.equal(await evaluate(`document.getElementById('settings-class-picker').checkVisibility()`),true);
  for(const size of [[1100,800],[1440,900]]){
   win.setSize(...size);await pause(300);
-  const dock=await evaluate(`(()=>{const d=document.getElementById('settings-navdock'),r=d.getBoundingClientRect();return {parent:d.parentElement.id,glass:d.dataset.glass,marker:!!d.querySelector('.nav-selection'),top:r.top,bottom:r.bottom,center:r.x+r.width/2,width:innerWidth,height:innerHeight};})()`);
-  assert.equal(dock.parent,'container');assert.ok(dock.glass && dock.marker);assert.ok(dock.top>dock.height*.8 && dock.bottom<=dock.height && Math.abs(dock.center-dock.width/2)<2);
+  const dock=await evaluate(`(()=>{const d=document.getElementById('settings-navdock'),r=d.getBoundingClientRect();return {parent:d.parentElement.className,glass:d.dataset.glass,marker:!!d.querySelector('.nav-selection'),top:r.top,bottom:r.bottom,center:r.x+r.width/2,width:innerWidth,height:innerHeight};})()`);
+  assert.equal(dock.parent,'settings-layout');assert.ok(dock.glass && dock.marker);assert.ok(dock.top>76 && dock.bottom<=dock.height && dock.center<dock.width/2);
   await shot('settings-dock-empty-'+size[0]);
  }
  win.setSize(1100,800);await pause(200);
@@ -81,17 +81,21 @@ async function main(){
  }
  win.setSize(1100,800);await pause(200);
  await shot('homework-repetition-'+grade);
-  await click('#homework-voluntary');await until(`document.getElementById('homework-voluntary').checked`);
+  assert.equal(await evaluate(`document.querySelector('#homework-body input[type=checkbox]')===null`),true,'Presentations require no separate choice');
   await evaluate(`document.getElementById('homework-grade-input').value=${JSON.stringify(grade)}`);await shot('homework-grade');
   await click('#homework-save-btn');await until(`!!document.getElementById('homework-student-list')`);await settle();
  }
- assert.equal(program.getHomeworkPersons()[0].homework.length,2);assert.equal(program.getHomeworkPersons()[0].homework[0].voluntary,true,'Voluntary choice is stored with the real Excel entry');assert.equal(program.getHomeworkPersons()[0].joker,2);
+ assert.deepEqual(program.getHomeworkPersons()[0].homework.map(e=>e.voluntary),[true,true]);
+ const currentSession=require('../src/teachingSessions').createTeachingSessionStore(storage.getPaths().teachingSessionsPath).getActiveSession();
+ assert.deepEqual(currentSession.homeworkEntries.map(e=>e.voluntary),[true,true],'Every presentation is voluntary in the session');
+ assert.equal(program.getHomeworkPersons()[0].joker,2);
  await click('#homework-undo-btn');await until(`document.querySelector('#homework-student-list button span').textContent==='1 Vorführung'`);assert.equal(program.getHomeworkPersons()[0].joker,1);
  await click('#homework-redo-btn');await until(`document.querySelector('#homework-student-list button span').textContent==='2 Vorführungen'`);assert.equal(program.getHomeworkPersons()[0].joker,2);
  }
  await evaluate(`notify.clear()`);await click('#settings-btn');await until(`!document.getElementById('settings-view').classList.contains('update-hidden')`);await settle();
  await click('#settings-global-tab');await settle();assert.equal(await evaluate(`document.getElementById('settings-global-fields').classList.contains('update-hidden')`),false);await shot('settings-global-scope');
- await click('#settings-class-tab');await settle();assert.equal(await evaluate(`document.getElementById('settings-class-select').value`),process.argv.includes('--settings-only')?'':'Klasse A');await shot('settings-class-scope');
+ await click('[data-category=homework]');await settle();assert.equal(await evaluate(`document.getElementById('settings-class-select').value`),process.argv.includes('--settings-only')?'':'Klasse A');await shot('settings-class-scope');
+ assert.match(await evaluate(`document.getElementById('homework-enabled-setting').labels[0].textContent`),/im Session-Dock anzeigen.*immer freiwillig/);
  await evaluate(`document.getElementById('settings-class-select').value='Klasse B';document.getElementById('settings-class-select').dispatchEvent(new Event('change',{bubbles:true}))`);
  await until(`window.getSettingsScopeContext().className==='Klasse B'`);
  for(const id of ['homework-joker-setting','homework-weight-setting']){await evaluate(`document.getElementById('${id}').scrollIntoView({block:'center'});document.getElementById('${id}').focus()`);await pause(150);win.webContents.sendInputEvent({type:'keyDown',keyCode:'Right'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Right'});}

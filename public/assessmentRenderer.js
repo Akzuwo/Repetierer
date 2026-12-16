@@ -9,7 +9,16 @@ const elements = {
 	view: document.getElementById('assessment-view'),
 	body: document.getElementById('assessment-body'),
 	heading: document.getElementById('assessment-heading'),
-	classSelect: document.getElementById('assessment-class-select'),
+	classPicker: document.getElementById('assessment-class-picker'),
+	classList: document.getElementById('assessment-class-list'),
+	header: document.getElementById('assessment-header'),
+	addRound: document.getElementById('assessment-add-round-btn'),
+	createModal: document.getElementById('assessment-create-modal'),
+	createForm: document.querySelector('#assessment-create-modal form'),
+	createButton: document.getElementById('assessment-create-round-btn'),
+	createCancel: document.getElementById('assessment-create-cancel'),
+	roundTitle: document.getElementById('assessment-round-title'),
+	deadline: document.getElementById('assessment-round-deadline'),
 	back: document.getElementById('assessment-back-btn'),
 	operationStatus: document.getElementById('assessment-operation-status'),
 	classPanel: document.getElementById('class'),
@@ -61,7 +70,7 @@ window.captureAssessmentDraft=captureTeacherDraft;
 function teacherKey(student){return JSON.stringify([roundView.filePath||'',selectedClass,roundView.round.id,student.id]);}
 const autoSyncErrors = new Set();
 ipcRenderer.on('assessment:auto-synced', async (_event,payload) => {
-	if(payload.className!==selectedClass || elements.view.classList.contains('update-hidden'))return;
+	if(!selectedClass || payload.className!==selectedClass || elements.view.classList.contains('update-hidden'))return;
 	autoSyncErrors.delete(`${payload.filePath}:${payload.roundId}`);
 	if(roundView?.round.id===payload.roundId && (!roundView.filePath || roundView.filePath===payload.filePath)) {
 		if(busy)return;
@@ -70,8 +79,14 @@ ipcRenderer.on('assessment:auto-synced', async (_event,payload) => {
 		// selected response, date field or keyboard focus.
 		if(!elements.body.querySelector('.teacher-assessment') && !elements.body.contains(document.activeElement)) renderRound(true);
 	} else if(!roundView && !busy && !elements.body.contains(document.activeElement)) {
-		const requestedClass=selectedClass;
-		try {const next=await invoke('assessment:get-overview',{className:requestedClass});if(selectedClass===requestedClass && !roundView && !busy && !elements.body.contains(document.activeElement)) {overview=next;renderOverview();}}catch{}
+		const request=viewRequest;
+		try {
+			const next=await invoke('assessment:get-overview',{className:selectedClass});
+			if(request===viewRequest && !roundView && !busy && !elements.view.classList.contains('update-hidden') && !elements.body.contains(document.activeElement)){
+				overview=next;
+				renderOverview(false);
+			}
+		}catch{}
 	}
 });
 ipcRenderer.on('assessment:auto-sync-failed',(_event,payload)=>{
@@ -82,29 +97,27 @@ ipcRenderer.on('assessment:auto-sync-failed',(_event,payload)=>{
 
 ipcRenderer.on('classes', (event, classes) => {
 	loadedClasses = Array.isArray(classes) ? classes : [];
-	renderClassOptions();
+	if (!elements.view.classList.contains('update-hidden')) showClassPicker();
 });
 
 elements.assessmentNav.addEventListener('click', openAssessment);
 elements.repetitionNav.addEventListener('click', openRepetition);
-elements.classSelect.addEventListener('change', async () => {
- captureTeacherDraft();
-	selectedClass = elements.classSelect.value;
-	roundView = null;
- if(elements.view.classList.contains('update-hidden'))return;
-	if (selectedClass) await loadOverview();
-	else renderEmpty('Bitte wähle eine Klasse.');
+elements.classList.addEventListener('click', event => {
+	const button = event.target.closest('[data-assessment-class]');
+	if (!button || busy || elements.classPicker.classList.contains('update-hidden')) return;
+	selectedClass = button.dataset.assessmentClass;
+	loadOverview();
 });
-elements.back.addEventListener('click', async () => {
-	if (elements.body.querySelector('.teacher-assessment')) {
-		renderRound();
-		return;
-	}
-	if (roundView) {
-		roundView = null;
-		await loadOverview();
-	}
+elements.back.addEventListener('click', () => {
+	if (busy) return;
+	if (elements.body.querySelector('.teacher-assessment')) renderRound();
+	else if (roundView) loadOverview();
+	else assessmentMotion.pageChange(() => showClassPicker(selectedClass));
 });
+elements.addRound.addEventListener('click', openCreateDialog);
+elements.createForm.addEventListener('submit', createRound);
+elements.createCancel.addEventListener('click', closeCreateDialog);
+assessmentMotion.bindDialogControls(elements.createModal, closeCreateDialog, () => busy);
 
 elements.settings.addEventListener('click', loadIntegrationStatuses);
 const packageImport = document.getElementById('integration-package-import-btn');
@@ -158,11 +171,7 @@ async function openAssessment() {
 	assessmentMotion.revealView(elements.view);
 	elements.title.innerText = 'Repetierer';
 	elements.title.dataset.text = 'Repetierer';
-	const activeClass = document.querySelector('#class-list .class-selected');
-	if (!selectedClass && activeClass) selectedClass = activeClass.innerText;
-	renderClassOptions();
-	if (selectedClass) await loadOverview();
-	else renderEmpty(loadedClasses.length ? 'Bitte wähle eine Klasse.' : 'Bitte zuerst eine Repetierer-Datei laden.');
+	showClassPicker();
 }
 
 function openRepetition() {
@@ -192,20 +201,45 @@ function closeDrawer() {
 	assessmentMotion.setDrawerOpen(false);
 }
 
-function renderClassOptions() {
-	const current = selectedClass;
-	elements.classSelect.innerHTML = '<option value="">Klasse wählen</option>';
-	for (const className of loadedClasses) {
-		const option = document.createElement('option');
-		option.value = className;
-		option.innerText = className;
-		elements.classSelect.appendChild(option);
-	}
-	if (loadedClasses.includes(current)) elements.classSelect.value = current;
+function showClassPicker(restoreClass) {
+	captureTeacherDraft();
+	viewRequest++;
+	selectedClass = '';
+	overview = roundView = renderedTeacherKey = null;
+	setBusy(false);
+	if (elements.createModal.classList.contains('modal-open')) closeCreateDialog();
+	elements.body.replaceChildren();
+	toggle(elements.classPicker, true);
+	toggle(elements.header, false);
+	toggle(elements.body, false);
+	toggle(elements.addRound, false);
+	const hasClasses = loadedClasses.length > 0;
+	toggle(elements.classList, hasClasses);
+	toggle(document.getElementById('assessment-file-empty'), !hasClasses);
+	toggle(document.getElementById('assessment-source'), hasClasses);
+	document.getElementById('assessment-source-label').textContent = document.getElementById('session-source-label').textContent;
+	document.getElementById('assessment-class-description').textContent = hasClasses
+		? 'Wähle eine Klasse für die mündliche Mitarbeit.'
+		: 'Lade deine Klassen, um die mündliche Mitarbeit zu beurteilen.';
+	const buttons = loadedClasses.map(name => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'btn-2';
+		button.dataset.assessmentClass = name;
+		button.textContent = name;
+		return button;
+	});
+	elements.classList.firstElementChild.replaceChildren(...buttons);
+	elements.classList.scrollTop = 0;
+	buttons.find(button => button.dataset.assessmentClass === restoreClass)?.focus();
 }
 
 async function loadOverview() {
  captureTeacherDraft();roundView=null;renderedTeacherKey=null;const request=++viewRequest,className=selectedClass;
+	toggle(elements.classPicker, false);
+	toggle(elements.header, true);
+	toggle(elements.body, true);
+	elements.heading.textContent = `${className} · Beurteilungsrunden`;
 	setBusy(true, 'Beurteilungsrunden werden geladen …', true, 'overview');
 	try {
 		const result=await invoke('assessment:get-overview', {className});
@@ -218,52 +252,84 @@ async function loadOverview() {
 	}
 }
 
-function renderOverview() {
-	if (assessmentMotion.beginPageChange(() => { renderOverview(); })) return;
-	elements.body.scrollTop = 0;
+function roundDeadlineLabel(round) {
+	if (round.deadline) return `Abgabe ${formatDate(round.deadline)}`;
+	return round.cloudStatus && round.cloudStatus !== 'archived' ? 'Abgabefrist von 30 Tagen' : 'Keine Abgabefrist';
+}
+
+function renderOverview(animate = true) {
+	if (animate && assessmentMotion.beginPageChange(() => renderOverview(false))) return;
+	if (!overview || !selectedClass) return;
 	roundView = null;
 	elements.heading.innerText = `${overview.name} · Beurteilungsrunden`;
-	elements.back.classList.add('update-hidden');
+	toggle(elements.addRound, true);
 	const rounds = overview.rounds.map(round => `
 		<button class="assessment-round-card" data-round-id="${escapeAttribute(round.id)}">
-			<span><strong>${escapeHtml(round.title)}</strong><small>${round.deadline ? `Abgabe ${formatDate(round.deadline)}` : 'Keine Abgabefrist'}</small></span>
+			<span><strong>${escapeHtml(round.title)}</strong><small>${escapeHtml(roundDeadlineLabel(round))}</small></span>
 			<span class="assessment-round-counts"><b>${round.selfCount}/${round.studentCount}</b> Selbst · <b>${round.teacherCount}/${round.studentCount}</b> Lehrer · <b>${round.sentCount}/${round.studentCount}</b> Versand</span>
 		</button>`).join('');
 	elements.body.innerHTML = `
-		<section class="assessment-create">
-			<h3>Neue Beurteilungsrunde</h3>
-			<div class="assessment-create-fields">
-				<label>Titel / Semester<input id="assessment-round-title" maxlength="80" placeholder="HS 2026"></label>
-				<label>Abgabefrist<input id="assessment-round-deadline" type="date" min="${deadlineBounds().min}" max="${deadlineBounds().max}" aria-describedby="assessment-deadline-hint"></label>
-				<button class="btn-1" id="assessment-create-round-btn">Erstellen</button>
-			</div>
-			<p id="assessment-deadline-hint">Abgabefrist: heute bis ${formatDate(deadlineBounds().max)} (höchstens 90 Tage). Ohne Datum gilt eine Frist von 30 Tagen.</p>
-		</section>
-		<section class="assessment-round-list">
-			<h3>Bestehende Runden</h3>
+		<section class="assessment-round-list" aria-label="Beurteilungsrunden">
 			${rounds || '<p class="assessment-empty">Für diese Klasse gibt es noch keine Beurteilungsrunde.</p>'}
 		</section>`;
-	document.getElementById('assessment-create-round-btn').addEventListener('click', createRound);
 	elements.body.querySelectorAll('[data-round-id]').forEach(button => button.addEventListener('click', () => openRound(button.dataset.roundId)));
 }
 
-async function createRound() {
+function openCreateDialog() {
+	if (busy || roundView || !selectedClass || !overview || elements.createModal.style.display === 'flex') return;
+	const bounds = deadlineBounds();
+	elements.createForm.reset();
+	elements.roundTitle.placeholder = `z. B. HS ${bounds.min.slice(0, 4)}`;
+	elements.deadline.min = bounds.min;
+	elements.deadline.max = bounds.max;
+	document.getElementById('assessment-create-class').textContent = selectedClass;
+	document.getElementById('assessment-deadline-hint').textContent =
+		`Heute bis ${formatDate(bounds.max)} (höchstens 90 Tage). Ohne Datum gilt eine Frist von 30 Tagen.`;
+	assessmentMotion.openDialog(elements.createModal);
+	window.repetiererKristall?.refresh();
+	elements.roundTitle.focus({preventScroll:true});
+}
+
+function closeCreateDialog() {
 	if (busy) return;
- const request=++viewRequest,className=selectedClass;
-	const title = document.getElementById('assessment-round-title').value;
-	const deadline = document.getElementById('assessment-round-deadline').value;
-	try {
-		validateDeadline(deadline);
-		setBusy(true, 'Runde wird erstellt …');
-		const result=await invoke('assessment:create-round', {className,title,deadline});
-  if(request!==viewRequest || className!==selectedClass || elements.view.classList.contains('update-hidden'))return;
-  overview=result;
-		renderOverview();
-	} catch (error) {
-		if(request===viewRequest)showNotice(error.message, 'error');
-	} finally {
-		if(request===viewRequest)setBusy(false);
+	assessmentMotion.closeDialog(elements.createModal, () => {
+		elements.createForm.reset();
+		if (elements.addRound.checkVisibility()) elements.addRound.focus({preventScroll:true});
+	});
+}
+
+async function createRound(event) {
+	event.preventDefault();
+	if (busy || !selectedClass || !elements.createModal.classList.contains('modal-open')) return;
+	const title = elements.roundTitle.value.trim(), deadline = elements.deadline.value;
+	if (!title) {
+		showNotice('Bitte gib einen Titel für die Runde ein.', 'error');
+		elements.roundTitle.focus();
+		return;
 	}
+	try {
+		if (elements.deadline.validity.badInput) throw new Error('Bitte gib ein gültiges Datum ein.');
+		validateDeadline(deadline);
+	} catch (error) {
+		showNotice(error.message, 'error');
+		elements.deadline.focus();
+		return;
+	}
+	const request = ++viewRequest, className = selectedClass;
+	setBusy(true, 'Runde wird erstellt …');
+	try {
+		const result = await invoke('assessment:create-round', {className, title, deadline});
+		if (request !== viewRequest || elements.view.classList.contains('update-hidden')) return;
+		overview = result;
+		renderOverview(false);
+		elements.body.scrollTop = 0;
+	} catch (error) {
+		if (request === viewRequest) showNotice(error.message, 'error');
+		return;
+	} finally {
+		if (request === viewRequest) setBusy(false);
+	}
+	closeCreateDialog();
 }
 
 async function openRound(roundId) {
@@ -291,7 +357,7 @@ function renderRound(background = false) {
 	const { round, summary, students, invitation, invitationError, deliveryValidation } = roundView;
 	const assessmentConfigured = roundView.assessmentConfigured && !!round.cloudStatus;
 	elements.heading.innerText = `${selectedClass} · ${round.title}`;
-	elements.back.classList.remove('update-hidden');
+	toggle(elements.addRound, false);
 	for (const message of [invitationError, summary.lastSyncResult?.invalid ? `${summary.lastSyncResult.invalid} ungültige Antworten wurden beim letzten Abruf ignoriert.` : '', summary.lastSyncResult?.ignoredRound ? `${summary.lastSyncResult.ignoredRound} Antworten aus einer anderen Runde wurden ignoriert.` : '']) {
 		const signature = `${round.id}:${summary.lastSyncAt}:${message}`;
 		if(!background && message && !roundNoticeSignatures.has(signature)) {roundNoticeSignatures.add(signature);showNotice(message,'warning');}
@@ -624,7 +690,18 @@ function setBusy(active, message, replaceContent = false, layout = 'assessment')
 	elements.body.classList.toggle('assessment-loading-content', active && replaceContent);
 	elements.body.setAttribute('aria-busy', String(active));
 	elements.body.inert = active && !replaceContent;
-	elements.classSelect.disabled = active;
+	elements.addRound.disabled = active;
+	if (replaceContent) {
+		toggle(elements.addRound, false);
+		elements.body.scrollTop = 0;
+	}
+	if (elements.createModal.classList.contains('modal-open')) {
+		elements.createForm.setAttribute('aria-busy', String(active));
+		elements.roundTitle.readOnly = elements.deadline.readOnly = active;
+		elements.createCancel.disabled = elements.createButton.disabled = active;
+		elements.createButton.textContent = active ? 'Wird erstellt …' : 'Erstellen';
+		elements.roundTitle.focus({preventScroll:true});
+	}
 	elements.back.disabled = active;
 	elements.operationStatus.textContent = active && !replaceContent ? message || 'Wird geladen …' : '';
 	elements.operationStatus.classList.toggle('update-hidden', !active || replaceContent);
@@ -633,7 +710,7 @@ function setBusy(active, message, replaceContent = false, layout = 'assessment')
 
 function renderEmpty(message) {
 	elements.heading.innerText = 'Beurteilungsrunden';
-	elements.back.classList.add('update-hidden');
+	toggle(elements.addRound, false);
 	elements.body.innerHTML = `<p class="assessment-empty">${escapeHtml(message)}</p>`;
 }
 

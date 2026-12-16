@@ -1,6 +1,7 @@
 const { getJokerDateMigrationStatus, migrate_joker_dates, init, read, read_editor_persons, read_grade_history, get_class_names, read_class_statistics, write_grade, write_joker, edit_persons, apply_entries, undo_entry, getJokerMigrationStatus, migrate_jokers, award_extra_jokers_after_three } = require('./excelReader.js');
 const { getAppSettings, getBackup, getFileMigrationStatus, getWiggersRulePenalties, markFileMigrationCompleted, saveWiggersRulePenalty, removeWiggersRulePenalty } = require('./storage.js');
 const repetitionTimer = require('./repetitionTimer').createRepetitionTimer();
+const homework = require('./homework');
 let cls;
 let persons;
 let person;
@@ -206,15 +207,15 @@ function saveGrade(grade, callback) {
 	}, awardExtraJoker);
 }
 
-function saveHomework(personId,grade,callback,voluntary) {
+function saveHomework(personId,grade,callback) {
  const settings=getCurrentSettings(),reader=require('./excelReader');
  const student=getClassPersons(cls).find(p=>p.id===personId);
- if(!settings.homeworkEnabled || !student || !require('./homework').validGrade(grade))return callback(null);
+ if(!settings.homeworkEnabled || !student || !homework.validGrade(grade))return callback(null);
  const pending=require('./storage').getPendingExcelEntries().filter(e=>e.type==='homework' && e.filePath===filePath && e.className===cls);
  const history=reader.read_homework(cls).find(p=>p.id===personId)?.homework||[];
  const count=history.length+pending.filter(e=>e.personId===personId && !history.some(h=>h.id===e.homeworkId)).length;
  const id=require('node:crypto').randomUUID();
- const entry={...(typeof voluntary==='boolean'?{voluntary}:{}),id,homeworkId:id,type:'homework',className:cls,filePath,personId,personName:student.name,grade,weight:settings.homeworkWeight,awardExtraJoker:(count+1)%settings.homeworkJokerThreshold===0,date:getFormattedDate()};
+ const entry={id,homeworkId:id,type:'homework',voluntary:true,className:cls,filePath,personId,personName:student.name,grade,weight:settings.homeworkWeight,awardExtraJoker:(count+1)%settings.homeworkJokerThreshold===0,date:getFormattedDate()};
  const done=result=>{if(result.success)persons=read(cls);callback({...entry,excelWriteSucceeded:!!result.success,excelWriteReason:result.reason,excelWriteError:result.error});};
  if(pending.length)return done({success:false,reason:'excel-locked',error:'Frühere Hausaufgabeneinträge warten noch auf Excel.'});
  reader.apply_entries(cls,[entry],(_people,result)=>done(result));
@@ -479,7 +480,7 @@ module.exports = {
  getCurrentSettings,
  saveHomework,
  getHomeworkStatus:()=>require('./excelReader').getHomeworkStatus(),
- getHomeworkPersons:()=>require('./excelReader').read_homework(cls).map(person=>{const pending=require('./storage').getPendingExcelEntries().filter(e=>e.type==='homework' && e.filePath===filePath && e.className===cls && e.personId===person.id && !person.homework.some(h=>h.id===e.homeworkId));return {...person,homework:[...person.homework,...pending.map(e=>({...e,id:e.homeworkId,pending:true}))]};}),
+ getHomeworkPersons:()=>require('./excelReader').read_homework(cls).map(person=>{const pending=require('./storage').getPendingExcelEntries().filter(e=>e.type==='homework' && e.filePath===filePath && e.className===cls && e.personId===person.id && !person.homework.some(h=>h.id===e.homeworkId));return {...person,homework:[...person.homework,...pending.map(homework.pendingPresentation)]};}),
  migrateHomework:(fingerprint,callback)=>require('./excelReader').migrate_homework(fingerprint,result=>{if(result.success && cls)persons=read(cls);callback(result);}),
 	startRepetitionTiming: token => repetitionTimer.ready(token),
 	cancelRepetitionTiming: () => repetitionTimer.cancel(),

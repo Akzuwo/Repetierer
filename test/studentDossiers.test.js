@@ -23,6 +23,28 @@ test('dossiers join Excel, oral assessments and scoped sessions without writing 
   assert.deepEqual(fs.readFileSync(f.filePath),before);assert.deepEqual(fs.readFileSync(f.paths.assessmentPath),oralBefore);
   const html=dossierHtml(d);assert.match(html,/Schülerkommentar/);assert.match(html,/Detailkommentar/);assert.match(html,/<details/);assert.doesNotMatch(html,/<input|<textarea|contenteditable/);assert.match(pdfHtml(d),/Anna &lt;Beispiel&gt;/);assert.doesNotMatch(pdfHtml(d),/<details/);
 });
+test('all homework counts once, including legacy and queued presentations, without altering stored flags',async()=>{
+  const f=await fixture(),book=new Excel.Workbook(),homework=require('../src/homework');
+  await book.xlsx.readFile(f.filePath);
+  const sheet=book.getWorksheet('Klasse A');
+  homework.append(sheet,6,{id:'h2',grade:5,weight:1.5,date:'12.11.2026',voluntary:false});
+  homework.append(sheet,6,{id:'h3',grade:4,weight:1,date:'13.11.2026'});
+  await book.xlsx.writeFile(f.filePath);
+  const before=fs.readFileSync(f.filePath);
+  const pending=[{type:'homework',personName:f.persons[0].name,filePath:f.filePath,className:'Klasse A',homeworkId:'h4',grade:3,weight:1.2,voluntary:false}];
+  const d=(await loadDossiers({...f,pending})).classes[0].students[0];
+  assert.equal(d.summary.homeworkCount,4);
+  assert.equal(d.summary.voluntaryCount,4);
+  assert.equal(d.summary.voluntaryUnknown,0);
+  assert.deepEqual(d.homework.map(e=>e.voluntary),[true,true,true,true]);
+  assert.equal(pending[0].voluntary,false);
+  assert.deepEqual(fs.readFileSync(f.filePath),before);
+  for(const html of [dossierHtml(d),pdfHtml(d)]){
+    assert.match(html,/<dt>Hausaufgaben vorgeführt<\/dt><dd>4<\/dd>/);
+    assert.doesNotMatch(html,/Freiwilligkeit|Freiwillige Hausaufgabenvorträge| · freiwillig|aufgerufen/);
+    assert.match(html,/wartet auf Excel/);
+  }
+});
 test('six completed repetition slots remain visible; missing history stays unknown',async()=>{
   const f=await fixture(),book=new Excel.Workbook();await book.xlsx.readFile(f.filePath);const s=book.getWorksheet('Klasse A');for(let c=2;c<=7;c++)s.getCell(7,c).value=4;await book.xlsx.writeFile(f.filePath);
   const d=(await loadDossiers(f)).classes[0].students[1];assert.equal(d.repetition.length,6);assert.equal(d.repetition[0].date,null);assert.equal(d.summary.oralAverage,null);assert.match(dossierHtml(d),/Datum nicht erfasst/);

@@ -87,7 +87,7 @@ function initKristall() {
       nav = { marker: new LiquidMarker(marker, clock, { container, radius: 30 }), target: null };
       navigations.set(container, nav);
     }
-    container.querySelectorAll('button').forEach(button => {
+    container.querySelectorAll('button[data-category], button.btn-1, button.btn-2, button.drawer-tab-active').forEach(button => {
       if (!controls.has(button)) { controls.set(button, { controller: nav.marker }); pressBindings(button, nav.marker); }
     });
     const target = container.querySelector('.btn-1, .drawer-tab-active, [aria-current="page"]');
@@ -120,7 +120,7 @@ function initKristall() {
     document.querySelectorAll('.toggle-input').forEach(toggle);
     document.querySelectorAll('input[type="range"]').forEach(range);
     document.querySelectorAll(controlSelector).forEach(element => {
-      if (element.classList.contains('liquid-select-native')) return;
+      if (element.classList.contains('liquid-select-native') || element.classList.contains('action-button') || element.closest('#settings-navdock') && element.matches('button[data-category]')) return;
       if (element.closest('#excel-editor-list') || element.matches('#excel-editor-name, #excel-editor-joker, #excel-editor-add-btn')) return;
       if (element.matches('.page-back-link, .dossier-export-choice, .assessment-student-row, #homework-grade-input, #grade-input, #ai-input, #ai-send-btn, #ai-info-btn, #participation-summary-btn, #settings-back-btn, #excel-editor-close-btn, .modal-close-action') || element.closest('#title-bar, #drawer, .session-tabs, .drawer-tabs, .settings-scope-tabs')) return;
       mark(element, element.matches('.ico, .help-button, .history-btn') ? 'circle' : 'pill');
@@ -130,7 +130,7 @@ function initKristall() {
         pressBindings(element, controller);
       }
     });
-    document.querySelectorAll('.session-tabs, .drawer-tabs').forEach(navigation);
+    document.querySelectorAll('.session-tabs, .drawer-tabs, .settings-navigation').forEach(navigation);
     for (const [element, control] of controls) {
       if (!element.isConnected) { clock.active.delete(control.controller); controls.delete(element); }
       else if (control.sync && !clock.active.has(control.controller)) control.sync(true);

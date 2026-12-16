@@ -56,11 +56,12 @@ async function main() {
 			replace('#question-content', 'Vorschau der Versandaktion.');
 			replace('#question-content', 'Diese Beurteilungsrunde wird lokal gelöscht.');
 			replace('#assessment-delete-sent-warning', '');
-			replace('#assessment-body', 'Bitte wähle eine Klasse.');
+			replace('#assessment-body', '');
+			replace('#assessment-source-label', 'Beispiel.xlsx');
 			replace('#session-class-name', 'Klasse 1');
 			if (!${JSON.stringify(name.endsWith('-layout'))}) { replace('#name', 'Schüler'); replace('#participation-student-list', ''); }
 			document.querySelectorAll('#class-list button').forEach((item, index) => { item.textContent = 'Klasse ' + (index + 1); });
-			document.querySelectorAll('#assessment-class-select option').forEach((item, index) => { if (index) item.textContent = 'Klasse ' + index; });
+			document.querySelectorAll('#assessment-class-list [data-assessment-class]').forEach((item, index) => { item.textContent = 'Klasse ' + (index + 1); });
 			document.querySelectorAll('#session-attendance-list, #person-list, #absence-list, #backup-list, #probability-list, #excel-editor-list, #class-import-preview, #participation-score-list').forEach(item => { item.textContent = ''; });
 			return true;
 		})()`);
@@ -97,6 +98,11 @@ async function main() {
 	await evaluate(`document.querySelector('[data-ai-prompt]').click()`);
 	assert.equal(await evaluate(`document.getElementById('ai-input').value`), 'Fasse die aktuelle Session zusammen.');
 	await evaluate(`(() => { document.getElementById('ai-modal').style.display = 'none'; document.getElementById('ai-modal').classList.remove('modal-open'); document.getElementById('assessment-nav-btn').click(); return true; })()`);
+	for (let attempt = 0; attempt < 100; attempt++) {
+		if (await evaluate(`document.getElementById('assessment-class-picker').checkVisibility() && !document.getElementById('content').dataset.pageMotion`)) break;
+		await new Promise(resolve => setTimeout(resolve, 30));
+	}
+	assert.ok(await evaluate(`document.getElementById('assessment-class-picker').checkVisibility()`), 'Klassenauswahl der mündlichen Mitarbeit ist sichtbar');
 	assert.equal(await evaluate(`document.getElementById('title').textContent`), 'Repetierer');
 	await shot('assessment');
 	await evaluate(`(() => {

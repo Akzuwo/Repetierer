@@ -7,7 +7,8 @@ module.exports=async function({win,evaluate,waitFor,shot,pause}){
  await waitFor(`document.getElementById('content').dataset.pageMotion==='enter'`);
  assert.deepEqual(await evaluate(`(()=>{const r=document.getElementById('title-bar').getBoundingClientRect();return [r.x,r.y,r.width,r.height]})()`),header);
  await waitFor(`!document.getElementById('content').dataset.pageMotion`);
- await evaluate(`const c=document.getElementById('assessment-class-select');c.value='Demo A';c.dispatchEvent(new Event('change'))`);
+ await waitFor(`document.querySelector('#assessment-class-list button[data-assessment-class="Demo A"]')?.checkVisibility()`);
+ await evaluate(`document.querySelector('[data-assessment-class="Demo A"]').click()`);
  await waitFor(`!!document.querySelector('[data-round-id]') && !document.getElementById('content').dataset.pageMotion`);
  await evaluate(`document.querySelector('[data-round-id]').click()`);
  await waitFor(`!!document.getElementById('assessment-teacher-btn') && !document.getElementById('content').dataset.pageMotion`);
@@ -91,5 +92,5 @@ module.exports=async function({win,evaluate,waitFor,shot,pause}){
  await waitFor(`document.getElementById('participation-summary-list').scrollTop>20`);
  await evaluate(`document.getElementById('participation-summary-close-btn').click()`);
  await waitFor(`document.getElementById('participation-summary').classList.contains('update-hidden') && !document.getElementById('content').dataset.pageMotion`);
- console.log('ASSESSMENT_POLISH_UI_PASS: intentional five-step sliders, native pointer/keyboard, collapsed optional comments, real store persistence, no inherited ratings, overview/round/teacher transitions, real scroll, mobile, hidden scrollbars');
+ console.log('ASSESSMENT_POLISH_UI_PASS: intentional five-step sliders, native pointer/keyboard, collapsed optional comments, real store persistence, no inherited ratings, class/overview/round/teacher transitions, real scroll, desktop sizes, hidden scrollbars');
 };

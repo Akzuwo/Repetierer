@@ -461,7 +461,7 @@ ipcMain.handle('homework:save',async(event,args)=>{
    const accepted=handleExcelBackupEntry(event,entry);
    if(accepted)getTeachingSessionStore().addHomework(session.id,entry);
    resolve({success:accepted,entry,error:entry.excelWriteError});
-  },args.voluntary===true));
+  }));
  } catch(error){return {success:false,error:error.message};}finally{homeworkBusy=false;}
 });
 

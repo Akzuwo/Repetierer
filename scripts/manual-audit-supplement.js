@@ -10,9 +10,15 @@ source+=`\nasync function supplementOnly(){
  win=new BrowserWindow({width:1100,height:800,frame:false,show:false,webPreferences:{nodeIntegration:true,contextIsolation:false,offscreen:true,backgroundThrottling:false}});
  await win.loadFile(path.join(__dirname,'..','public','index.html'));await pause(1200);
  win.webContents.send('classes',['L23a','M24b'],'Unterricht.xlsx');await pause(100);
- await click('assessment-nav-btn');await shot('beurteilungen-ohne-klassenauswahl');
- await evaluate("(()=>{const s=document.getElementById('assessment-class-select');s.value='L23a';s.dispatchEvent(new Event('change'));})()");await pause(100);overviewResolve();await pause(150);
- showCommentRound=true;await evaluate("document.getElementById('assessment-class-select').dispatchEvent(new Event('change'))");await pause(100);overviewResolve();await pause(150);
+ await click('assessment-nav-btn');await waitFor("document.getElementById('assessment-class-list').checkVisibility() && !document.getElementById('content').dataset.pageMotion");await shot('beurteilungen-ohne-klassenauswahl');
+ const openOverview=async()=>{
+  overviewResolve=null;await auditChooseAssessmentClass();
+  for(let attempt=0;attempt<100&&!overviewResolve;attempt++)await pause(30);
+  assert.equal(typeof overviewResolve,'function','Klassenübersicht wurde angefragt');overviewResolve();
+  await auditRoundsReady();
+ };
+ await openOverview();await shot('beurteilungen-ohne-runden');await auditCreateRoundDialog();
+ await click('assessment-back-btn');showCommentRound=true;await openOverview();
  await evaluate("document.querySelector('[data-round-id]').click()");await waitFor("!!document.getElementById('assessment-teacher-btn')");await shot('beurteilungen-runde-nicht-eingerichtet');
  await click('assessment-teacher-btn');await shot('beurteilungen-lehrer-unbewertet');
  await evaluate("(()=>{const s=document.querySelector('[data-teacher-criterion]');s.value='4';s.dispatchEvent(new Event('change'));})()");await shot('beurteilungen-lehrer-einzelkommentar');

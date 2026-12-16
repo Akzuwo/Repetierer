@@ -8,6 +8,20 @@ async function until(code,attempts=220){for(let i=0;i<attempts;i++){if(await eva
 async function settle(){await until(`!document.getElementById('content').dataset.pageMotion`);await pause(230);}
 async function click(selector){await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`);await pause(130);const point=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`);win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point});win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point});}
 async function shot(name){win.webContents.invalidate();await pause(180);fs.writeFileSync(path.join(output,name+'.png'),(await win.webContents.capturePage()).toPNG());}
+async function openEmail(address){
+  await click('#dossier-email-edit');
+  await until(`document.activeElement.id==='dossier-email-input' && !!document.querySelector('#dossier-email-modal.modal-open[role="dialog"][aria-modal="true"] input[type="email"]')`);
+  await pause(460);
+  assert.equal(await evaluate(`document.getElementById('dossier-email-input').value`),address);
+  assert.ok(await evaluate(`(()=>{const r=document.querySelector('#dossier-email-modal .modal-content').getBoundingClientRect();return Math.abs(r.left+r.width/2-innerWidth/2)<1&&Math.abs(r.top+r.height/2-innerHeight/2)<1})()`),'Centred modal');
+}
+async function emailClosed(address){
+  await until(`document.getElementById('dossier-email-modal').style.display==='none' && document.activeElement.id==='dossier-email-edit'`);
+  assert.equal(await evaluate(`document.getElementById('dossier-current-email').textContent`),address);
+}
+function key(keyCode,modifiers=[]){
+  for(const type of ['keyDown','keyUp'])win.webContents.sendInputEvent({type,keyCode,modifiers});
+}
 async function showExport(expected=['all','class','student']){
   await click('#dossiers-export-btn');await until(`document.getElementById('dossiers-export-modal').classList.contains('modal-open')`);await pause(450);
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('#dossiers-export-options button')].map(b=>b.dataset.dossierExport)`),expected,'Only appropriate export options exist');
@@ -45,8 +59,8 @@ async function main(){
   await evaluate(`notify.clear()`);await click('#session-repetition-tab');await settle();
   await click('#drawer-toggle');await pause(650);assert.match(await evaluate(`document.getElementById('repetition-nav-btn').textContent`),/Session/);assert.match(await evaluate(`document.getElementById('assessment-nav-btn').textContent`),/Mündliche Mitarbeit/);await click('#dossiers-nav-btn');await until(`document.querySelectorAll('[data-dossier-class]').length===2`);await settle();await checkSelection();await shot('classes');
   await showExport(['all']);await shot('export-classes');
-  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Tab',modifiers:['shift']});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Tab',modifiers:['shift']});await until(`document.activeElement.id==='dossiers-export-cancel'`);
-  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});await until(`document.getElementById('dossiers-export-modal').style.display==='none' && document.activeElement.id==='dossiers-export-btn'`);
+  key('Tab',['shift']);await until(`document.activeElement.id==='dossiers-export-cancel'`);
+  key('Escape');await until(`document.getElementById('dossiers-export-modal').style.display==='none' && document.activeElement.id==='dossiers-export-btn'`);
   await click('[data-dossier-class="Klasse A"]');await settle();assert.equal(await evaluate(`document.querySelectorAll('[data-dossier-student]').length`),2,'Absent pupils are also selectable');await checkSelection();
   assert.equal(await evaluate(`document.getElementById('dossiers-back').hasAttribute('data-glass')`),false);
   assert.ok(await evaluate(`(()=>{const title=document.getElementById('dossiers-heading').getBoundingClientRect(),text=document.querySelector('#dossiers-back span').getBoundingClientRect(),arrow=document.querySelector('#dossiers-back svg').getBoundingClientRect();return Math.abs(title.left-text.left)<1 && arrow.right<text.left && getComputedStyle(document.getElementById('dossiers-back')).backgroundColor==='rgba(0, 0, 0, 0)'})()`),'Back label aligns with title; arrow hangs left and control has no pill');
@@ -74,8 +88,24 @@ async function main(){
   for(const size of [[1100,800],[1440,900]]){win.setSize(...size);await pause(180);await evaluate(`document.getElementById('dossiers-body').scrollTop=0`);await evaluate(`notify.clear()`);await shot('record-'+size[0]);assert.equal(await evaluate(`(()=>{const p=document.getElementById('dossiers-view').getBoundingClientRect();return p.left>=0&&p.right<=innerWidth&&p.bottom<=innerHeight})()`),true);assert.equal(await evaluate(`document.getElementById('dossiers-export-btn').checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && document.querySelector('.dossiers-header').checkVisibility({checkOpacity:true,checkVisibilityCSS:true})`),true,'Header and export remain visibly available after exporting');}
   // Contact edits use native inputs; all writes remain in the temporary app profile.
   assert.equal(await evaluate(`document.getElementById('dossier-current-email').textContent`),'anna-a@example.ch');
-  await click('#dossier-email-edit');await evaluate(`document.getElementById('dossier-email-input').select()`);await win.webContents.insertText('ungültig');await click('#dossier-email-save');await pause(160);assert.equal(await evaluate(`document.getElementById('dossier-email-input').validity.valid`),false);
-  await evaluate(`document.getElementById('dossier-email-input').select()`);await win.webContents.insertText('manuell@example.ch');await click('#dossier-email-save');await until(`document.getElementById('dossier-current-email')?.textContent==='manuell@example.ch'`);await shot('email-saved');
+  assert.ok(await evaluate(`(()=>{const edit=document.getElementById('dossier-email-edit'),s=getComputedStyle(edit);return !edit.dataset.glass&&s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.boxShadow==='none'&&s.borderRadius==='0px'&&!document.querySelector('#dossiers-body input[type="email"]')})()`),'Plain edit action, no inline form');
+  const originalContacts=fs.readFileSync(paths.assessmentPath);
+  await openEmail('anna-a@example.ch');await shot('email-modal-1440');
+  key('Tab',['shift']);await until(`document.activeElement.id==='dossier-email-save'`);
+  key('Tab');await until(`document.activeElement.id==='dossier-email-input'`);
+  key('Escape');await emailClosed('anna-a@example.ch');
+  win.setSize(1100,800);await pause(200);
+  await openEmail('anna-a@example.ch');await shot('email-modal-1100');
+  await win.webContents.insertText('entwurf@example.ch');win.webContents.send('assessment:auto-synced',{});await pause(250);
+  assert.equal(await evaluate('document.activeElement.value'),'entwurf@example.ch','Background sync keeps the focused draft');
+  await click('#dossier-email-cancel');await emailClosed('anna-a@example.ch');
+  await openEmail('anna-a@example.ch');
+  for(const type of ['mouseDown','mouseUp'])win.webContents.sendInputEvent({type,button:'left',clickCount:1,x:90,y:140});
+  await emailClosed('anna-a@example.ch');
+  assert.deepEqual(fs.readFileSync(paths.assessmentPath),originalContacts,'No write on dismiss');
+  await openEmail('anna-a@example.ch');await win.webContents.insertText('ungültig');await click('#dossier-email-save');await pause(160);
+  assert.equal(await evaluate(`document.querySelector('#dossier-email-modal.modal-open input').validity.valid`),false);
+  await evaluate(`document.getElementById('dossier-email-input').select()`);await win.webContents.insertText('manuell@example.ch');await click('#dossier-email-save');await emailClosed('manuell@example.ch');await shot('email-saved');
   const shared=require('../src/assessment/assessmentStore').getSharedAssessmentStore(paths.assessmentPath);shared.applyResponses(file,'Klasse A',persons,round.id,[{externalResponseId:'latest-email',name:student.name,email:'neu@example.ch',timestamp:'2026-11-17T12:00:00Z',answers,comment:'Neue Selbstbeurteilung'}]);win.webContents.send('assessment:auto-synced',{});await until(`document.getElementById('dossier-current-email')?.textContent==='neu@example.ch'`);
   const publicData=await evaluate(`require('electron').ipcRenderer.invoke('dossiers:get')`);assert.doesNotMatch(JSON.stringify(publicData),/manuell@example|anna-a@example|emailHistory/);assert.match(fs.readFileSync(paths.assessmentPath,'utf8'),/manuell@example/);
   async function prepareSend(scope){await showExport();await click('[data-dossier-mode="mail"]');await until(`!!document.querySelector('[data-dossier-mail="${scope}"]')`);await click(`[data-dossier-mail="${scope}"]`);await until(`document.getElementById('dossiers-export-heading').textContent==='Versand prüfen' && document.getElementById('dossiers-export-modal').classList.contains('modal-open')`);await pause(450);}
@@ -95,7 +125,20 @@ async function main(){
   async function openArchiveFromEditor(){await click('#drawer-toggle');await pause(650);if(await evaluate(`!document.getElementById('drawer-back-btn').classList.contains('update-hidden')`)){await click('#drawer-back-btn');await pause(400);}await click('#dossiers-nav-btn');await until(`!document.getElementById('excel-editor-discard').classList.contains('update-hidden')`);}
   await openArchiveFromEditor();assert.equal(await evaluate(`document.getElementById('dossiers-view').checkVisibility()`),false,'Dirty editor blocks archive navigation');await click('#excel-editor-keep-btn');assert.equal(await evaluate(`document.querySelector('#excel-editor-list input').value`),'Ungespeicherter Entwurf');
   await openArchiveFromEditor();await click('#excel-editor-discard-btn');await until(`document.querySelectorAll('[data-dossier-class]').length===2 && document.getElementById('dossiers-view').checkVisibility()`);await settle();assert.deepEqual(fs.readFileSync(file),original);
-  await click('#drawer-toggle');await pause(650);await click('#assessment-nav-btn');await until(`document.querySelector('[data-round-id]') && document.getElementById('assessment-view').checkVisibility()`);await settle();await click('[data-round-id]');await settle();await click('[data-teacher-index="0"]');await until(`!!document.getElementById('teacher-participation')`);await settle();
+  await click('[data-dossier-class="Klasse B"]');await settle();await click('[data-dossier-student="1"]');await settle();
+  assert.equal(await evaluate(`document.getElementById('dossier-current-email').textContent`),'Noch keine E-Mail-Adresse erfasst.');
+  await evaluate('notify.clear()');await shot('email-missing');await openEmail('');
+  assert.equal(await evaluate(`document.getElementById('dossier-email-name').textContent`),'Max Beispiel');
+  await win.webContents.insertText('max@beispiel');enter();
+  await until(`notify.getActive().some(n=>n.text.includes('gültige einzelne E-Mail-Adresse'))&&document.activeElement.id==='dossier-email-input'`);
+  assert.equal(await evaluate('document.activeElement.value'),'max@beispiel','Server validation leaves the address editable');
+  await evaluate('document.activeElement.select()');await win.webContents.insertText('max-neu@example.ch');enter();
+  await emailClosed('max-neu@example.ch');
+  assert.equal(mails.length,beforeMail+7,'Editing an address never sends mail');
+  await click('#drawer-toggle');await pause(650);await click('#assessment-nav-btn');
+  await until(`document.querySelector('[data-assessment-class="Klasse A"]')?.checkVisibility()`);await settle();
+  await click('[data-assessment-class="Klasse A"]');await until(`document.querySelector('[data-round-id]')?.checkVisibility() && document.getElementById('assessment-view').checkVisibility()`);await settle();
+  await click('[data-round-id]');await until(`document.querySelector('[data-teacher-index="0"]')?.checkVisibility()`);await settle();await click('[data-teacher-index="0"]');await until(`!!document.getElementById('teacher-participation')`);await settle();
   assert.match(await evaluate(`document.getElementById('teacher-participation').textContent`),/Erfasste Beiträge1/);assert.match(await evaluate(`document.getElementById('teacher-participation').textContent`),/Ø Beitragsbewertung.*5/);assert.equal(await evaluate(`document.getElementById('teacher-participation').getBoundingClientRect().top < document.querySelector('.teacher-grid-heading').getBoundingClientRect().top`),true);
   await shot('teacher-participation');await evaluate(`document.getElementById('teacher-grade').scrollIntoView({block:'center'})`);await shot('teacher-grade');assert.equal(await evaluate(`document.getElementById('teacher-grade').value`),'5.2');
   // Exercise real renderer error IPC and actual renderer process loss + recovery.

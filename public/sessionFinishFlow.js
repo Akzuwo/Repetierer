@@ -12,7 +12,7 @@ function createSessionFinishFlow({ask,getState,finishSession,editGrade,confirmQu
    if(state.saving){reportError('Die Bewertung wird noch gespeichert. Bitte danach erneut versuchen.');return;}
    if(!state.sessionId){if(quitRequest)confirmQuit(quitRequest);return;}
    if(quitRequest&&!resume){
-    const answer=await ask({title:'Session beenden und schliessen?',content:`Die Session der Klasse ${state.className} läuft noch.`,buttons:['Zurück zur App','Beenden und schliessen'],highlight:2,focus:1});
+    const answer=await ask({title:'Session beenden und schliessen?',content:`Die Session für ${state.className} läuft noch.`,buttons:['Zurück zur App','Beenden und schliessen'],highlight:1,focus:1,destructive:2});
     if(answer.action!=='button2')return;
    }
    let discard=false,allowEmpty=false;
@@ -25,10 +25,10 @@ function createSessionFinishFlow({ask,getState,finishSession,editGrade,confirmQu
     discard=true;
    }
    if(!state.hasGrade){
-    const answer=await ask({title:'Session beenden?',content:'In dieser Session wurde noch keine Repetition abgeschlossen.',buttons:['Session fortsetzen','Trotzdem beenden'],highlight:1,focus:1,destructive:2});
+    const answer=await ask({title:'Session beenden?',content:'Es wurde noch keine Repetition abgeschlossen.',buttons:['Fortsetzen','Beenden'],highlight:1,focus:1,destructive:2});
     if(answer.action!=='button2')return;allowEmpty=true;
    }else if(!quitRequest&&!resume&&!discard){
-    const answer=await ask({title:'Session beenden?',content:'Die gespeicherten Einträge bleiben erhalten.',buttons:['Session fortsetzen','Session beenden'],highlight:1,focus:1,destructive:2});
+    const answer=await ask({title:'Session beenden?',content:'Die gespeicherten Einträge bleiben erhalten.',buttons:['Fortsetzen','Beenden'],highlight:1,focus:1,destructive:2});
     if(answer.action!=='button2')return;
    }
    const result=await finishSession({sessionId:state.sessionId,selectionToken:state.selectionToken,discardRepetition:discard,allowEmpty});

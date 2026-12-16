@@ -263,6 +263,9 @@ _file.addEventListener('click', () => {
 });
 document.getElementById('session-open-file-btn').addEventListener('click', () => _file.click());
 document.getElementById('session-import-btn').addEventListener('click', () => _importClassListBtn.click());
+document.getElementById('assessment-open-file-btn').addEventListener('click', () => _file.click());
+document.getElementById('assessment-import-btn').addEventListener('click', () => _importClassListBtn.click());
+document.getElementById('assessment-class-help-btn').addEventListener('click', () => openTeacherHelp('assessment'));
 document.getElementById('session-data-btn').addEventListener('click', () => { if (!_drawer.classList.contains('drawer-open')) toggleDrawer(); setDrawerView('data'); });
 
 _drawerToggle.addEventListener('click', () => {
@@ -2147,6 +2150,13 @@ function parseJokerInput(value) {
 
 function openTeacherHelp(topic) {
 	const help = {
+		assessment: {
+			title: 'Mündliche Mitarbeit',
+			paragraphs: [
+				'Wähle eine Klasse, um ihre Beurteilungsrunden zu öffnen. Die laufende Session bleibt unverändert.',
+				'Über das Plus unten rechts erstellst du eine neue Runde. Mit «Zurück» gelangst du wieder zur Klassenauswahl.'
+			]
+		},
 		class: {
 			title: 'Klasse',
 			paragraphs: [

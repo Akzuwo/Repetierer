@@ -1,5 +1,4 @@
 const {ipcRenderer}=require('electron');
-const motion=require('./uiMotion');
 const select=document.getElementById('settings-class-select'),hint=document.getElementById('settings-class-hint'),rules=document.getElementById('settings-class-rules');
 let context={className:'',filePath:''},ready=false,nextRequest=0;
 const fields={
@@ -10,23 +9,29 @@ const fields={
 const pending=new Map(),confirmed=new Map();
 const scopeKey=(scope,key)=>JSON.stringify([scope.filePath,scope.className,key]);
 window.getSettingsScopeContext=()=>context;
+const nav=document.getElementById('settings-navdock');
+const tabs=[...nav.querySelectorAll('[data-category]')];
+let category='appearance';
 function tab(name,focus=false) {
- const panel=document.getElementById(`settings-${name}-fields`);
- if((panel.classList.contains('update-hidden') || document.getElementById('content').dataset.pageMotion) && motion.beginPageChange(()=>tab(name,focus)))return;
- for(const key of ['global','class']) {
-  const button=document.getElementById(`settings-${key}-tab`),active=key===name;
-  button.classList.toggle('btn-1',active);button.classList.toggle('btn-2',!active);button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
-  document.getElementById(`settings-${key}-fields`).classList.toggle('update-hidden',!active);
-  if(active && focus)button.focus();
- }
-
+ category=name;
+ const classScope=['repetition','homework'].includes(name);
+ if(classScope)document.getElementById('settings-class-category-heading').textContent=name==='homework'?'Hausaufgaben vorführen':'Repetition';
+ document.getElementById('settings-global-fields').classList.toggle('update-hidden',classScope);
+ document.getElementById('settings-class-fields').classList.toggle('update-hidden',!classScope);
+ for(const panel of document.querySelectorAll('[data-settings-category]'))panel.classList.toggle('update-hidden',panel.dataset.settingsCategory!==name);
+ for(const button of tabs){const active=button.dataset.category===name;button.setAttribute('aria-selected',String(active));button.toggleAttribute('aria-current',active);if(active)button.setAttribute('aria-current','page');button.tabIndex=active?0:-1;if(active&&focus)button.focus();}
+ rules.hidden=!context.className;
+ document.querySelector('.settings-scroll-area').scrollTop=0;
  window.repetiererKristall?.refresh();
 }
-for(const name of ['global','class']) {
- const button=document.getElementById(`settings-${name}-tab`);
- button.addEventListener('click',()=>tab(name));
- button.addEventListener('keydown',event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();tab(event.key==='Home'?'global':event.key==='End'?'class':name==='global'?'class':'global',true);}});
+for(const button of tabs){
+ button.id ||= 'settings-'+button.dataset.category+'-tab';
+ const panel=document.querySelector('[data-settings-category="'+button.dataset.category+'"]');
+ panel.id='settings-category-'+button.dataset.category;panel.setAttribute('aria-labelledby',button.id);button.setAttribute('aria-controls',panel.id);
+ button.addEventListener('click',()=>tab(button.dataset.category));
+ button.addEventListener('keydown',event=>{if(['ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();const i=tabs.indexOf(button);tab(tabs[event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowUp'?-1:1)+tabs.length)%tabs.length].dataset.category,true);}});
 }
+tab(category);
 ipcRenderer.on('settings-data',(_event,_settings,_paths,_migration,value)=>{
  context={filePath:value?.filePath||'',className:value?.className||''};ready=true;
  for(const key of Object.values(fields))confirmed.set(scopeKey(context,key),_settings[key]);
@@ -34,7 +39,8 @@ ipcRenderer.on('settings-data',(_event,_settings,_paths,_migration,value)=>{
  const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Klasse auswählen';select.append(placeholder);
  for(const name of value?.classes||[]){const option=document.createElement('option');option.value=option.textContent=name;select.append(option);}
  select.value=context.className;select.disabled=!(value?.classes?.length);rules.disabled=!context.className;
- hint.textContent=context.className?'Diese Regeln gelten nur für diese Klasse und werden lokal in der App gespeichert.':value?.classes?.length?'Bitte oben eine Klasse auswählen.':'Bitte zuerst eine Exceldatei mit Klassen laden. Die globalen Einstellungen bleiben verfügbar.';
+ hint.textContent=context.className?'Diese Regeln gelten nur für diese Klasse und werden lokal in der App gespeichert.':value?.classes?.length?'Wähle links eine Klasse, um ihre Regeln anzupassen.':'Bitte zuerst eine Exceldatei mit Klassen laden. Die globalen Einstellungen bleiben verfügbar.';
+ rules.hidden=!context.className;
  select.dispatchEvent(new Event('change',{bubbles:false}));
  window.repetiererKristall?.refresh();
 });

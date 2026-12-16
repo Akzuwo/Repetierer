@@ -1,8 +1,8 @@
 {
   "name": "repetierer",
-  "version": "7.1.0",
-  "buildNumber": 39,
-  "buildDate": "16112026",
+  "version": "7.1.2",
+  "buildNumber": 42,
+  "buildDate": "16122026",
   "description": "(:",
   "license": "GPL-3.0",
   "repository": {
@@ -18,7 +18,7 @@
     "test:documentation": "node --test test/documentation.test.js && node scripts/documentation-ui-check.cjs",
     "test:notifications": "node --test test/notifications.test.js && node scripts/liquid-refinement-focused.cjs --notifications",
     "test:homework": "node --test test/homework.test.js && node scripts/homework-ui-check.cjs",
-    "test:settings": "node scripts/liquid-refinement-focused.cjs --settings-scroll-touch && node scripts/liquid-refinement-focused.cjs --settings-sliders",
+    "test:settings": "node scripts/liquid-refinement-focused.cjs --settings-scroll-touch && node scripts/liquid-refinement-focused.cjs --settings-sliders && node scripts/liquid-refinement-focused.cjs --settings-redesign && node scripts/liquid-refinement-focused.cjs --question-spacing",
     "test:debug": "node scripts/debug-ui-check.cjs",
     "test:debug:exe": "node scripts/debug-exe-check.cjs",
     "test:integrations": "node --test test/assessmentLifecycle.test.js test/aiIntegration.test.js && node scripts/integration-lifecycle-ui-check.cjs",

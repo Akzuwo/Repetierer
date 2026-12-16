@@ -56,17 +56,15 @@ async function loadDossiers({filePath, paths, sessions, pending=[]}) {
         const grade=typeof raw==='string'?Number(raw.replace(',','.')):raw;
         repetition.push({grade:Number.isFinite(grade)?grade:null,date:sheet.getCell(row,col+9).value||null,position:col-1});
       }
-      const home=homework.history(sheet,row);
+      const history=homework.history(sheet,row);
       const current=jokerDates.layout(sheet);
       const jokers=(current.columns.length?current.columns.flatMap(c=>jokerDates.dates(sheet.getCell(row,c.column).value)):jokerDates.dates(sheet.getCell(row,17).value)).map(date=>({date}));
       const waiting=pending.filter(e=>sameFile(e.filePath,filePath)&&e.className===sheet.name&&belongs(e,person));
       for(const e of waiting){
         if(e.type==='grade')repetition.push({grade:e.grade,date:e.date,pending:true});
         if(e.type==='joker')jokers.push({date:e.date,pending:true});
-        if(e.type==='homework'&&!home.some(h=>h.id===e.homeworkId))home.push({...e,id:e.homeworkId,pending:true});
+        if(e.type==='homework'&&!history.some(h=>h.id===e.homeworkId))history.push(homework.pendingPresentation(e));
       }
-      const sessionHome=sessions.filter(s=>sameFile(s.filePath,filePath)&&s.className===sheet.name).flatMap(s=>s.homeworkEntries||[]).filter(e=>!e.undone&&belongs(e,person));
-      const history=home.map(h=>{const source=sessionHome.find(e=>e.homeworkId===h.id);return {...h,voluntary:h.voluntary??source?.voluntary??null};});
       const candidates=(assessmentClass?.students||[]).filter(s=>normalize(s.name)===normalize(person.name));
       const exact=candidates.filter(s=>s.sourceId===person.id);
       const student=exact.length===1?exact[0]:candidates.length===1&&persons.filter(p=>normalize(p.name)===normalize(person.name)).length===1?candidates[0]:null;
@@ -76,7 +74,7 @@ async function loadDossiers({filePath, paths, sessions, pending=[]}) {
         return a && (a.studentAnswers||a.teacherAnswers)?[{id:round.id,title:round.title,deadline:round.deadline,createdAt:round.createdAt,criteria:round.criteria,...visible}]:[];
       });
       const entries=[...repetition.filter(e=>Number.isFinite(e.grade)).map(e=>({...e,weight:1})),...history];
-      return {...person,email:student?.email||'',className:sheet.name,repetition,homework:history,jokers,assessments:rounds,participation:participation.find(p=>p.studentId===person.id),summary:{repetitionCount:repetition.length,homeworkCount:history.length,repetitionAverage:mean(repetition.filter(e=>Number.isFinite(e.grade)).map(e=>e.grade)),homeworkAverage:mean(history.map(e=>e.grade)),combinedAverage:mean(entries.map(e=>e.grade)),weightedAverage:entries.length?entries.reduce((s,e)=>s+e.grade*e.weight,0)/entries.reduce((s,e)=>s+e.weight,0):null,oralAverage:mean(rounds.filter(a=>Number.isFinite(a.teacherGrade)).map(a=>a.teacherGrade)),voluntaryCount:history.filter(h=>h.voluntary===true).length,voluntaryUnknown:history.filter(h=>h.voluntary===null).length}};
+      return {...person,email:student?.email||'',className:sheet.name,repetition,homework:history,jokers,assessments:rounds,participation:participation.find(p=>p.studentId===person.id),summary:{repetitionCount:repetition.length,homeworkCount:history.length,repetitionAverage:mean(repetition.filter(e=>Number.isFinite(e.grade)).map(e=>e.grade)),homeworkAverage:mean(history.map(e=>e.grade)),combinedAverage:mean(entries.map(e=>e.grade)),weightedAverage:entries.length?entries.reduce((s,e)=>s+e.grade*e.weight,0)/entries.reduce((s,e)=>s+e.weight,0):null,oralAverage:mean(rounds.filter(a=>Number.isFinite(a.teacherGrade)).map(a=>a.teacherGrade)),voluntaryCount:history.length,voluntaryUnknown:0}};
     });
     classes.push({name:sheet.name,students:records});
   }

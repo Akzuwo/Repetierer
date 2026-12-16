@@ -48,13 +48,17 @@ function migrateWorksheet(sheet) {
   for(let index=0;index<6;index++)addSlot(sheet,index+1,plan.start+2+index*4);
   refreshFormulas(sheet);return plan;
 }
+// Every presentation is voluntary. Keep the existing API field without rewriting old metadata.
+function pendingPresentation(entry) {
+  return {...entry,id:entry.homeworkId,pending:true,voluntary:true};
+}
 function history(sheet,row) {
   return layout(sheet).slots.filter(slot=>!empty(sheet.getCell(row,slot.grade).value)).map(slot=>{
     const grade=sheet.getCell(row,slot.grade).value,weight=sheet.getCell(row,slot.weight).value;
     if(!validGrade(grade)||typeof weight!=='number'||!Number.isFinite(weight)||weight<=0||weight>5)throw new Error('Eine Hausaufgabennote oder ihr Gewicht ist ungültig.');
     let meta={};const raw=sheet.getCell(row,slot.meta).value;
     if(!empty(raw)){try{meta=JSON.parse(raw);if(!meta || typeof meta!=='object' || Array.isArray(meta))throw new Error();}catch{throw new Error('Ein Hausaufgabeneintrag ist beschädigt.');}}
-    return {index:slot.index,columns:{...slot},grade,weight,date:sheet.getCell(row,slot.date).value,id:meta.id,voluntary:typeof meta.voluntary==='boolean'?meta.voluntary:null,awardExtraJoker:meta.awardExtraJoker===true};
+    return {index:slot.index,columns:{...slot},grade,weight,date:sheet.getCell(row,slot.date).value,id:meta.id,voluntary:true,awardExtraJoker:meta.awardExtraJoker===true};
   });
 }
 function weightedAverage(sheet,row) {
@@ -93,4 +97,4 @@ function undo(sheet,row,entry) {
   if(slot.awardExtraJoker)sheet.getCell(row,8).value=Math.max(0,Number(sheet.getCell(row,8).value||0)-1);
   refreshFormulas(sheet);
 }
-module.exports={layout,inspect,migrateWorksheet,history,weightedAverage,refreshFormulas,append,undo,validGrade};
+module.exports={layout,inspect,migrateWorksheet,history,pendingPresentation,weightedAverage,refreshFormulas,append,undo,validGrade};

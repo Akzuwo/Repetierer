@@ -28,7 +28,7 @@ async function main() {
 	const classes = await evaluate(`new Promise((resolve, reject) => {
 		const started = Date.now();
 		const check = () => {
-			const values = Array.from(document.querySelectorAll('#assessment-class-select option')).map(option => option.value).filter(Boolean);
+			const values = Array.from(document.querySelectorAll('#class-list button'), button => button.textContent).filter(Boolean);
 			if (values.length) return resolve(values);
 			if (Date.now() - started > 15000) return reject(new Error('Keine Klassen geladen'));
 			setTimeout(check, 200);
@@ -36,6 +36,21 @@ async function main() {
 		check();
 	})`);
 	const className = classes[0];
+	const chooseAssessmentClass = name => evaluate(`new Promise((resolve, reject) => {
+		document.getElementById('assessment-nav-btn').click();
+		const deadline = Date.now() + 15000;
+		const check = () => {
+			const button = Array.from(document.querySelectorAll('#assessment-class-list [data-assessment-class]'))
+				.find(item => item.dataset.assessmentClass === ${JSON.stringify(name)});
+			if (button?.checkVisibility() && !button.disabled && !document.getElementById('content').dataset.pageMotion) {
+				button.click();
+				return resolve(true);
+			}
+			if (Date.now() > deadline) return reject(new Error('Klassenauswahl für mündliche Mitarbeit nicht geladen'));
+			setTimeout(check, 100);
+		};
+		check();
+	})`);
 	if (mode === 'raster-create') {
 		const result = await evaluate(`(async () => {
 			const { ipcRenderer } = require('electron');
@@ -65,11 +80,8 @@ async function main() {
 		console.log(JSON.stringify(result));
 	} else if (mode === 'raster-ui') {
 		const previous = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+		await chooseAssessmentClass(previous.className);
 		const result = await evaluate(`new Promise((resolve, reject) => {
-			document.getElementById('assessment-nav-btn').click();
-			const select = document.getElementById('assessment-class-select');
-			select.value = ${JSON.stringify(previous.className)};
-			select.dispatchEvent(new Event('change'));
 			const deadline = Date.now() + 15000;
 			const waitFor = (predicate, next) => {
 				const value = predicate();
@@ -124,11 +136,8 @@ async function main() {
 		if (!result.ok) throw new Error(JSON.stringify(result));
 		console.log(JSON.stringify(result));
 	} else {
+		await chooseAssessmentClass(className);
 		const result = await evaluate(`new Promise((resolve, reject) => {
-			document.getElementById('assessment-nav-btn').click();
-			const select = document.getElementById('assessment-class-select');
-			select.value = ${JSON.stringify(className)};
-			select.dispatchEvent(new Event('change'));
 			const started = Date.now();
 			const openRound = () => {
 				const card = document.querySelector('[data-round-id]');

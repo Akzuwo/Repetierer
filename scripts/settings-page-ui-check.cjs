@@ -36,6 +36,7 @@ module.exports = async function({win,evaluate,waitFor,shot,pause}) {
   assert.deepEqual(await visibleViews(),['settings-view']);
   await shot('settings-page-desktop');
   const scroller = '#settings-view .settings-scroll-area';
+  await evaluate(`document.getElementById('settings-class-tab').click()`);await pause(250);
   await evaluate(`document.querySelector(${JSON.stringify(scroller)}).scrollTop=500`);
   await pause(250);
   assert.ok(await evaluate(`document.querySelector(${JSON.stringify(scroller)}).scrollTop`)>100,'Settings scrolls');
@@ -47,6 +48,7 @@ module.exports = async function({win,evaluate,waitFor,shot,pause}) {
   assert.equal(await evaluate(`document.getElementById('settings-view').classList.contains('update-hidden')`),false);
   assert.ok(await evaluate(`document.querySelector(${JSON.stringify(scroller)}).scrollTop`)>100,'Help retains scroll position');
   assert.equal(await evaluate(`document.querySelector('#save-settings-btn,#close-settings-modal')`),null);
+  await evaluate(`document.getElementById('settings-global-tab').click()`);await pause(200);
   await evaluate(`const input=document.getElementById('notification-duration-setting');input.scrollIntoView({block:'center'});input.focus();`);
   win.webContents.sendInputEvent({type:'keyDown',keyCode:'Home'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Home'});
   await pause(150);assert.equal(saved.length,1);assert.equal(saved[0].notificationDurationSeconds,2);assert.equal(saved[0].live,true);
