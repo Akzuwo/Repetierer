@@ -159,6 +159,7 @@ importer-samples/
 !/cloudflare/migrations/0001_assessment.sql
 !/cloudflare/migrations/0002_mail.sql
 !/cloudflare/migrations/0003_invitations.sql
+!/cloudflare/migrations/0004_email_policy.sql
 !/cloudflare/test/
 !/cloudflare/test/invitations.cjs
 !/cloudflare/wrangler.example.jsonc

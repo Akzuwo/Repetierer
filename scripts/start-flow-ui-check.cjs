@@ -38,6 +38,8 @@ module.exports=async function check({win,evaluate,waitFor,shot,pause,setStartFai
  await waitFor(`!document.getElementById('session-attendance-view').classList.contains('update-hidden')`);
  await pause(650); // Hit-test the arrived page, beyond the snapshot capture.
  assert.equal(await cols('#session-attendance-list'),3);
+ assert.equal(await evaluate(`document.querySelector('#session-attendance-view .session-start-heading').nextElementSibling.matches('.session-attendance-summary')`),true,'Attendance counts directly follow the class heading');
+ assert.ok(await evaluate(`document.getElementById('session-attendance-list').clientHeight > 20 * parseFloat(getComputedStyle(document.documentElement).fontSize)`),'Attendance list uses the freed space');
  assert.equal(await evaluate(`document.querySelectorAll('#session-attendance-view input').length`),0);
  const pixel=()=>evaluate(`(()=>{const el=document.querySelector('.attendance-person'),box=el.getBoundingClientRect(),r=repetiererKristall.renderer,gl=r.gl,p=new Uint8Array(4);r.draw();gl.readPixels(Math.floor((box.left+24)*r.pixelRatio[0]),Math.floor((r.height-box.top-box.height/2)*r.pixelRatio[1]),1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);return [...p];})()`);
  const before=await pixel();

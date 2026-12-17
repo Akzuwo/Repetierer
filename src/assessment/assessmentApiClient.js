@@ -1,4 +1,4 @@
-const { isSluzEmail } = require('./matching.js');
+const { isSluzEmail, isValidEmail } = require('./matching.js');
 const {deadlineEndZurich} = require('./deadlinePolicy');
 
 const RESPONSE_FIELDS = Object.freeze({
@@ -33,7 +33,7 @@ class AssessmentApiClient {
 	}
 	async sendMail(message,idempotencyKey) {
 		const attachments=(message.attachments||[]).map(a=>({filename:a.filename,content:Buffer.isBuffer(a.content)?a.content.toString('base64'):a.content}));
-		return this.request('POST','mail/send',{idempotencyKey,message:{to:message.to,subject:message.subject,text:message.text,html:message.html,...(attachments.length?{attachments}:{})}});
+		return this.request('POST','mail/send',{idempotencyKey,emailPolicy:'sluz',message:{to:message.to,subject:message.subject,text:message.text,html:message.html,...(attachments.length?{attachments}:{})}});
 	}
 
 	getApiUrl() {
@@ -46,6 +46,7 @@ class AssessmentApiClient {
 		return this.request('PUT', `rounds/${round.externalRoundId}`, {
 			title: round.title,
 			criteria: round.criteria,
+			emailPolicy: 'sluz',
 			deadline: round.deadline ? deadlineEndZurich(round.deadline) : null,
 			maxResponses
 		});
@@ -170,7 +171,9 @@ function validateResponse(raw, externalRoundId, criteria) {
 	const name = String(raw[RESPONSE_FIELDS.name] || '').trim();
 	if (!name || name.length > 200) throw schemaError('Name fehlt oder ist ungültig.');
 	const email = String(raw[RESPONSE_FIELDS.email] || '').trim();
-	if (!isSluzEmail(email)) throw schemaError('E-Mail-Adresse fehlt oder ist ungültig.');
+	// Historical class responses may predate the school-only address policy.
+	const validEmail = raw.invitationHash === undefined ? isValidEmail : isSluzEmail;
+	if (email.length > 254 || !validEmail(email)) throw schemaError('E-Mail-Adresse fehlt oder ist ungültig.');
 	if (raw.invitationHash !== undefined && (typeof raw.invitationHash !== 'string' || !/^[a-f0-9]{64}$/.test(raw.invitationHash))) {
 		throw schemaError('Ungültige persönliche Zuordnung.');
 	}

@@ -123,7 +123,7 @@ Alte Builds werden nie gelöscht. Installer und Veröffentlichung erfolgen aussc
 
 ## Öffentlicher Repository-Umfang
 
-Der Umfrage-Worker, die Weboberfläche, die D1-Migrationen, ein lokaler Integrationstest und die Beispielkonfiguration unter `cloudflare/` sind öffentlich. Produktive Konfiguration, Datenbanken, Betreiberskripte und private Tests bleiben lokal. `npm run test:repository` prüft die Dateinamen und Blob-Inhalte des tatsächlichen Git-Index. Die Veröffentlichung des Quellcodes aktualisiert den laufenden Worker nicht.
+Der Umfrage-Worker, die Weboberfläche, die D1-Migrationen, ein lokaler Integrationstest und die Beispielkonfiguration unter `cloudflare/` sind öffentlich. Produktive Konfiguration, Datenbanken, Betreiberskripte und private Tests bleiben ausserhalb von Git. `npm run test:repository` prüft die Dateinamen und Blob-Inhalte des tatsächlichen Git-Index. Cloudflare Workers Builds testet den öffentlichen Stand von `master` mit lokalem D1. Stände vor `0004_email_policy.sql` durchlaufen nur einen Probelauf. Neuere Stände können nach erfolgreichen Tests den Worker veröffentlichen. D1-Migrationen werden separat vorab angewendet.
 
 
 ## Version und Buildidentität
@@ -182,11 +182,17 @@ Kategorienwechsel zeigen unmittelbar das gewählte Panel; der vorhandene LiquidM
 
 Die Rundenübersicht öffnet Schüler über native Buttons. Lehrerentwürfe werden pro Datei/Klasse/Runde/Schüler im Renderer gehalten und erst nach bestätigtem Speichern verworfen. Unberührte Slider bleiben unbewertet. Anfragezähler verhindern, dass verspätete Antworten nach einem Klassen- oder Seitenwechsel die aktuelle Ansicht ersetzen. Die Hintergrundsynchronisation bleibt vom expliziten Speichern getrennt.
 
+`openTeacher` ordnet die Mitarbeit über die `sourceId` zu. `teacherParticipation` kombiniert die Kurzfassung mit der unveränderten Detailansicht aus `studentDossierView.participationHtml` und `uiMotion.bindDisclosure`. `updateGradeSuggestion` zählt für den Fortschritt nur Regler mit `data-rated="true"`. Die Zahlen über den nativen Reglern lassen Zeigereingaben durch. Die Kommentarfelder bleiben auch in geschlossenen `details` Teil des Entwurfs.
+
+`node scripts/liquid-refinement-focused.cjs --assessment-polish` prüft die sieben Standardkriterien, Fortschritt, Sessiondetails, Differenzen, Kommentare und Schülerwechsel mit isolierten Daten. `npm run test:ui` prüft in der Abwesenheitsansicht zusätzlich die direkte Folge von Klassenkopf und Zählern sowie die verfügbare Listenhöhe.
+
 `assessment:points` berechnet mit `participationForClass` aus allen lokalen Unterrichtssessions der aktuellen Datei und Klasse die Punkte für die ganze Klasse. Die Ansicht benötigt keine Online-Runde.
 
 `assessment:personal-links` erzeugt in `personalInvitations.js` pro Runde und stabiler Schüler-ID einen HMAC-SHA-256-Code. Nur der Hash und die Rundenzuordnung werden für die Einladung auf dem Server registriert. Der lokale Store ordnet Antworten anhand dieses Hashes vor dem Namensvergleich zu. Unbekannte Hashes bleiben unzugeordnet. `assessment:copy-personal-links` schreibt das [Austauschformat](docs/versandtool.md) ohne Adressen in die Zwischenablage. Die Schülerumfrage liest die vorausgefüllte Adresse aus dem Fragment und entfernt sie aus der Adressleiste. Eine Übernahme erfolgt nach Abgabe und Synchronisation.
 
 `assessment:send-invitations` prüft Klasse, Runde, Vorschau und eindeutige SLUZ-Adressen im Hauptprozess. Erst die Bestätigung löst Einzelmails über den bestehenden Maildienst aus. Der Versandstatus pro Person und Runde ist von Resultatmails getrennt. Unklare oder bereits gesendete Aufträge werden übersprungen. Der externe Versand meldet keinen Status zurück.
+
+Der Worker speichert seit `0003_invitations.sql` Einladungen und optionale Antwort-Hashes. `0004_email_policy.sql` ergänzt `rounds.sluz_only` mit Standardwert 0 für den Bestand. `AssessmentApiClient` sendet bei neuen Runden und Cloudmail `emailPolicy: "sluz"`. Ohne Feld bleibt die frühere Adressprüfung für Klassenlinks und Cloudmail verfügbar. Das Feld unterscheidet Anfrageformate und authentifiziert keine App-Version. Persönliche Abgaben sind immer auf SLUZ beschränkt. Beim Import älterer Klassenantworten bleibt `studentContact.recordSubmission` für die SLUZ-Kontaktprüfung zuständig. `node --test cloudflare/test/invitations.cjs` prüft die Migration mit Altbestand und gemischte Abgaben gegen lokales D1.
 
 `assessment:copy-invitation-link` ermittelt den bestehenden Rundenlink im Hauptprozess und schreibt ausschliesslich die URL über die asynchrone Electron-Zwischenablage. Der Renderer bestätigt erst nach dem IPC-Ergebnis. Die bisherigen Mail-Kopierfelder entfallen. Auch Logkopien nutzen einen Hauptprozessaufruf. `test:assessment` durchläuft den echten IPC-/Speicherweg mit isoliertem HTTPS-Transport und prüft Erstellen, Link, Entwürfe, Speichern, Sync, Wiederöffnen und Fehlerbehandlung im Desktopfenster.
 

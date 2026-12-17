@@ -67,6 +67,20 @@ test('Personal codes are stable, per round, confidential and unambiguous after r
 	assert.throws(batch,/offenen/);
 });
 
+test('Eine ältere Klassenantwort bleibt lesbar und ersetzt keine aktuelle SLUZ-Adresse',()=>{
+	const {store,context,classRecord,round,batch}=setup();
+	const [student]=classRecord.students;
+	setManualEmail(student,'aktuell@sluz.ch');
+	const incoming={responseId:'alt',timestamp:new Date().toISOString(),roundId:round.externalRoundId,
+		name:student.name,email:'alt@example.org',answers:Object.fromEntries(round.criteria.map(c=>[c.id,3]))};
+	const response=validateResponse(incoming,round.externalRoundId,round.criteria);
+	store.applyResponses(...context,round.id,[response]);
+	assert.equal(round.externalResponses.length,1);
+	assert.equal(student.email,'aktuell@sluz.ch');
+	assert.equal(batch().view.rows[0].email,'aktuell@sluz.ch');
+	assert.throws(()=>validateResponse({...incoming,invitationHash:'a'.repeat(64)},round.externalRoundId,round.criteria));
+});
+
 test('Student addresses must be unique SLUZ addresses. The export never contains them',async()=>{
 	const {classRecord,round,batch}=setup();
 	const [first,second]=classRecord.students;

@@ -115,7 +115,6 @@
 
   <section id="session-attendance-view" class="session-attendance-view update-hidden" aria-labelledby="session-attendance-heading">
    <div class="session-start-heading"><div><h2 id="session-attendance-heading" tabindex="-1">Abwesenheiten festlegen</h2><p class="session-start-class">Klasse <strong id="session-start-class"></strong></p></div></div>
-   <p class="attendance-instruction">Alle Schüler sind anwesend. Klicke auf die Namen der fehlenden Schüler – ihre Pills werden leicht rot. Ein weiterer Klick macht die Auswahl rückgängig.</p>
    <div class="session-attendance-summary" role="status"><strong id="session-present-preview">0 anwesend</strong><span id="session-absent-preview">0 abwesend</span></div>
    <div id="session-attendance-list" aria-label="Abwesenheiten auswählen"></div>
    <div class="attendance-actions"><button class="btn-2" id="cancel-session-start-btn">Zurück zur Klassenauswahl</button><button class="btn-1" id="confirm-session-start-btn">Session starten</button></div>
@@ -212,6 +211,7 @@
 			<header class="assessment-header" id="assessment-header">
 				<button type="button" class="page-back-link" id="assessment-back-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h17"/></svg><span>Zurück</span></button>
 				<h2 id="assessment-heading" tabindex="-1">Beurteilungsrunden</h2>
+				<label class="teacher-progress"><span></span><progress></progress></label>
 			</header>
 			<p class="ui-loading-status update-hidden" id="assessment-operation-status" role="status"></p>
 			<div id="assessment-body" class="assessment-body" tabindex="0" aria-label="Mündliche Mitarbeit – Inhalt"></div>

@@ -2,7 +2,7 @@ import html from '../web/index.html';
 import css from '../web/survey.css';
 import js from '../web/survey.js';
 import {mailStatus,sendMail} from './mail.js';
-import {isSluzEmail} from './sluz.js';
+import {isLegacyEmail, isSluzEmail} from './sluz.js';
 
 const BASE = '/app/services/repetierer/';
 const DAY = 86400000;
@@ -90,8 +90,9 @@ async function route(request, env) {
       : await env.DB.prepare('SELECT * FROM rounds WHERE id = ? AND expires_at > ?').bind(publicMatch[1], Date.now()).first();
     if (!round) fail(404, 'round_not_found');
     const id = round.id;
+    const sluzOnly = personal || round.sluz_only === 1;
     const submitting = path.endsWith('/responses');
-    if (!submitting && request.method === 'GET') return json({round:{ ...(personal ? {} : {id}), title:round.title, criteria:JSON.parse(round.criteria), deadline:new Date(round.deadline).toISOString(), expiresAt:new Date(round.expires_at).toISOString(), closed:!open(round) }});
+    if (!submitting && request.method === 'GET') return json({round:{ ...(personal ? {} : {id}), sluzOnly, title:round.title, criteria:JSON.parse(round.criteria), deadline:new Date(round.deadline).toISOString(), expiresAt:new Date(round.expires_at).toISOString(), closed:!open(round) }});
     if (submitting && request.method === 'POST') {
       const origin = request.headers.get('Origin');
       if (origin && origin !== url.origin) fail(403, 'origin_denied');
@@ -100,7 +101,7 @@ async function route(request, env) {
       const name = personal ? 'Persönliche Einladung' : text(data.name, 200, true);
       if (!normalizeName(name)) fail(400, 'invalid_input');
       const email = text(data.email, 254, true).toLowerCase();
-      if (!isSluzEmail(email)) fail(400, 'invalid_email');
+      if (!(sluzOnly ? isSluzEmail(email) : isLegacyEmail(email))) fail(400, 'invalid_email');
       if (!/^[A-Za-z0-9_-]{32,100}$/.test(data.browserToken || '')) fail(400, 'invalid_browser_token');
       const criteria = JSON.parse(round.criteria);
       if (!data.answers || typeof data.answers !== 'object' || Array.isArray(data.answers) || Object.keys(data.answers).length !== criteria.length) fail(400, 'invalid_answers');
@@ -119,14 +120,14 @@ async function route(request, env) {
         result = await env.DB.prepare(`INSERT INTO responses (id, round_id, name, name_key, email, browser_hash, answers, additional_quality, comment, submitted_at, invitation_hash)
           SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM rounds
           WHERE id = ? AND closed_at IS NULL AND deadline > ? AND expires_at > ?
-          AND NOT EXISTS (SELECT 1 FROM responses WHERE round_id = ? AND lower(email) = ?)
-          AND (SELECT COUNT(*) FROM responses WHERE round_id = ?) < max_responses`).bind(responseId, name, personal ? '\u0001' + invitationHash : normalizeName(name), email, await hash(id + ':' + data.browserToken), JSON.stringify(answers), additionalQuality, comment, now, invitationHash, id, now, now, id, email, id).run();
+          AND NOT EXISTS (SELECT 1 FROM responses WHERE round_id = ? AND lower(email) = ? AND (? = 1 OR invitation_hash IS NOT NULL))
+          AND (SELECT COUNT(*) FROM responses WHERE round_id = ?) < max_responses`).bind(responseId, name, personal ? '\u0001' + invitationHash : normalizeName(name), email, await hash(id + ':' + data.browserToken), JSON.stringify(answers), additionalQuality, comment, now, invitationHash, id, now, now, id, email, Number(sluzOnly), id).run();
       } catch (error) {
         if (/UNIQUE constraint failed: responses\.(?:round_id|name_key|browser_hash|invitation_hash)/.test(error.message)) fail(409, 'duplicate_response');
         throw error;
       }
       if (!result.meta.changes) {
-        if (await env.DB.prepare('SELECT 1 FROM responses WHERE round_id = ? AND lower(email) = ?').bind(id,email).first()) fail(409,'duplicate_response');
+        if (await env.DB.prepare('SELECT 1 FROM responses WHERE round_id = ? AND lower(email) = ? AND (? = 1 OR invitation_hash IS NOT NULL)').bind(id,email,Number(sluzOnly)).first()) fail(409,'duplicate_response');
         fail(410,'round_closed_or_full');
       }
       return json({responseId}, 201);
@@ -144,6 +145,7 @@ async function route(request, env) {
     if (!match[2] && request.method === 'PUT') {
       const data = await body(request);
       const title = text(data.title, 160, true);
+      if (data.emailPolicy !== undefined && data.emailPolicy !== 'sluz') fail(400,'invalid_input');
       if (!Array.isArray(data.criteria) || data.criteria.length < 1 || data.criteria.length > 20) fail(400, 'invalid_criteria');
       const criteria = data.criteria.map(c => {
         if (!c || !/^[a-z0-9_]{1,64}$/.test(c.id) || !Array.isArray(c.scaleLabels) || c.scaleLabels.length !== 5) fail(400, 'invalid_criteria');
@@ -164,7 +166,7 @@ async function route(request, env) {
       }
       const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM rounds WHERE teacher_id = ? AND expires_at > ?').bind(owner, now).first();
       if (count.n >= 200) fail(429, 'round_limit');
-      await env.DB.prepare('INSERT INTO rounds (id, teacher_id, title, criteria, deadline, expires_at, created_at, max_responses) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(id, owner, title, encoded, deadline, now + 90 * DAY, now, max).run();
+      await env.DB.prepare('INSERT INTO rounds (id, teacher_id, title, criteria, deadline, expires_at, created_at, max_responses, sluz_only) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, owner, title, encoded, deadline, now + 90 * DAY, now, max, Number(data.emailPolicy === 'sluz')).run();
       return json({roundId:id}, 201);
     }
     const round = await ownedRound(env, id, owner);

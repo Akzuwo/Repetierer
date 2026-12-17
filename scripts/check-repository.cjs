@@ -9,7 +9,7 @@ const entries=execFileSync('git',['ls-files','--stage','-z'],{cwd:root,encoding:
 });
 const blobs=execFileSync('git',['cat-file','--batch'],{cwd:root,input:entries.map(e=>e.hash+'\n').join(''),maxBuffer:128*1024*1024});
 let offset=0;
-const publicWorker=/^cloudflare\/(?:README\.md|wrangler\.example\.jsonc|src\/(?:worker|mail|sluz)\.js|web\/(?:index\.html|survey\.js|survey\.css)|assets\/fonts\/(?:Geist-Variable\.woff2|Geist-OFL\.txt)|migrations\/(?:0001_assessment|0002_mail|0003_invitations)\.sql|test\/invitations\.cjs)$/;
+const publicWorker=/^cloudflare\/(?:README\.md|wrangler\.example\.jsonc|src\/(?:worker|mail|sluz)\.js|web\/(?:index\.html|survey\.js|survey\.css)|assets\/fonts\/(?:Geist-Variable\.woff2|Geist-OFL\.txt)|migrations\/(?:0001_assessment|0002_mail|0003_invitations|0004_email_policy)\.sql|test\/invitations\.cjs)$/;
 const privatePath=/(^|\/)(?:cloudflare|issue-handler|node_modules|builds|\.wrangler|\.cloudflare-private|\.cloudflare-test|\.ui-polish-smoke|\.smoke-user-data|\.kristall-check)(\/|$)|^scripts\/cloudflare-|^test\/cloudflare.*\.test\.js$|^docs\/cloudflare-deployment\.md$|(^|\/)\.env(?:\.|$)|\.(?:env|repetierer|pem|key|pfx|p12|sqlite|db)$/i;
 const rules=[
  ['private-key',/-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/g],

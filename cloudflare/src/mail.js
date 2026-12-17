@@ -1,4 +1,4 @@
-import {isSluzEmail} from './sluz.js';
+import {isLegacyEmail,isSluzEmail} from './sluz.js';
 export const DAILY_LIMIT=200;
 export function mailConfigured(env){return typeof env.BREVO_API_KEY==='string' && env.BREVO_API_KEY.trim().length>0;}
 export function mailDay(now=new Date()){return now.toISOString().slice(0,10);}
@@ -11,7 +11,8 @@ export async function sendMail(env,owner,data,fetcher=fetch){
   if(!mailConfigured(env))fail(503,'mail_not_configured');
   if(!/^[a-f0-9-]{36}$/.test(data.idempotencyKey||''))fail(400,'invalid_mail');
   const message=data.message;
-  if(!message || !isSluzEmail(message.to))fail(400,'invalid_mail');
+  const validRecipient = data.emailPolicy === undefined ? isLegacyEmail : isSluzEmail;
+  if(!message || !validRecipient(message.to))fail(400,'invalid_mail');
   if(typeof message.subject!=='string'||!message.subject.trim()||message.subject.length>250||/[\r\n]/.test(message.subject))fail(400,'invalid_mail');
   for(const key of ['text','html'])if(message[key]!==undefined && (typeof message[key]!=='string'||message[key].length>200000))fail(400,'invalid_mail');
   if(!message.text && !message.html)fail(400,'invalid_mail');

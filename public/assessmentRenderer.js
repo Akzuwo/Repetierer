@@ -562,55 +562,103 @@ async function assignResponse(responseId) {
 	}
 }
 
+function teacherParticipation(participation) {
+	if (!participation || !(participation.visitedSessions || participation.absentSessions)) {
+		return '<p id="teacher-participation">Noch keine zuordenbaren Sessiondaten.</p>';
+	}
+	const {visitedSessions, ratingCount, averagePoints, participationRate} = participation;
+	const summary = [];
+	if (!visitedSessions) summary.push('In allen Sessions abwesend');
+	else summary.push(ratingCount === 1 ? '1 Beitrag' : `${ratingCount} Beiträge`);
+	if (Number.isFinite(averagePoints)) summary.push(`Ø ${averagePoints.toLocaleString('de-CH', {maximumFractionDigits: 2})} ${averagePoints === 1 ? 'Punkt' : 'Punkte'}`);
+	if (Number.isFinite(participationRate)) summary.push(`${Math.round(participationRate * 100)} % Beteiligung`);
+	return `<details id="teacher-participation">
+		<summary><span>Mitarbeit aus den Sessions</span><span>${escapeHtml(summary.join('  ·  '))}</span></summary>
+		<div class="disclosure-content">${require('../src/studentDossierView').participationHtml(participation)}</div>
+	</details>`;
+}
+
+function updateCommentAction(field) {
+	const summary = field.closest('details').querySelector('summary');
+	const hasComment = !!field.value.trim();
+	if (summary.title && summary.classList.contains('has-comment') === hasComment) return;
+	summary.classList.toggle('has-comment', hasComment);
+	summary.title = hasComment ? 'Kommentar bearbeiten' : 'Kommentar hinzufügen';
+	summary.querySelector('.sr-only').textContent = summary.title;
+}
+
 function openTeacher(index) {
- captureTeacherDraft();
- if(!roundView?.students.length){renderEmpty('In dieser Klasse sind keine Schüler vorhanden.');return;}
+	captureTeacherDraft();
+	if (!roundView?.students.length) { renderEmpty('In dieser Klasse sind keine Schüler vorhanden.'); return; }
 	if (assessmentMotion.beginPageChange(() => { openTeacher(index); })) return;
 	elements.body.scrollTop = 0;
 	teacherIndex = Math.max(0, Math.min(index, roundView.students.length - 1));
 	const student = roundView.students[teacherIndex];
 	const assessment = roundView.round.assessments[student.id] || {};
- const key=teacherKey(student),draft=teacherDrafts.get(key);
-	elements.heading.innerText = `${teacherIndex + 1} / ${roundView.students.length} · ${student.name}`;
+	const key = teacherKey(student), draft = teacherDrafts.get(key);
+	const participation = roundView.participation?.find(row => row.studentId === student.sourceId);
+	elements.heading.innerHTML = `${escapeHtml(student.name)} <span class="teacher-position">${teacherIndex + 1} / ${roundView.students.length}</span>`;
 	const criteriaRows = roundView.round.criteria.map(criterion => {
 		const self = assessment.studentAnswers && assessment.studentAnswers[criterion.id];
 		const teacher = draft ? (draft.ratings[criterion.id]?.rated ? draft.ratings[criterion.id].value : undefined) : assessment.teacherAnswers?.[criterion.id];
 		const rated = Number.isInteger(teacher) && teacher >= 1 && teacher <= 5;
 		const inputId = `teacher-rating-${criterion.id}`;
 		const comment = draft?.comments[criterion.id] ?? assessment.teacherCriterionComments?.[criterion.id] ?? '';
-		return `<div class="teacher-criterion-block">
-			<div class="teacher-criterion">
-				<strong>${escapeHtml(criterion.label)}</strong>
+		return `<div class="teacher-criterion">
+				<strong id="${escapeAttribute(inputId)}-label">${escapeHtml(criterion.label)}</strong>
 				<span class="teacher-self">${escapeHtml(formatCriterionValue(criterion, self))}</span>
 				<div class="teacher-rating${rated ? ' is-rated' : ''}">
-					<output for="${escapeAttribute(inputId)}">${rated ? escapeHtml(formatCriterionValue(criterion, teacher)) : 'Noch nicht bewertet'}</output>
 					<input id="${escapeAttribute(inputId)}" type="range" min="1" max="5" step="1" value="${rated ? teacher : 3}" data-teacher-criterion="${escapeAttribute(criterion.id)}" data-rated="${rated}" aria-label="Lehrerbewertung: ${escapeAttribute(criterion.label)}" aria-valuetext="${rated ? escapeAttribute(formatCriterionValue(criterion, teacher)) : 'Noch nicht bewertet'}">
 					<div class="teacher-rating-ticks" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+					<output for="${escapeAttribute(inputId)}">${rated ? escapeHtml(formatCriterionValue(criterion, teacher)) : ''}</output>
 				</div>
 				<b class="teacher-difference" data-difference="${escapeAttribute(criterion.id)}">${self && rated ? signed(teacher - self) : '–'}</b>
-			</div>
-			<details class="teacher-criterion-comment"><summary>${comment ? 'Kommentar bearbeiten' : 'Kommentar hinzufügen'} <span>(optional)</span></summary><label>Kommentar zu diesem Kriterium<textarea data-teacher-comment="${escapeAttribute(criterion.id)}" aria-label="Kommentar: ${escapeAttribute(criterion.label)}" rows="3" maxlength="2000">${escapeHtml(comment)}</textarea></label></details>
+				<details class="teacher-criterion-comment">
+					<summary aria-describedby="${escapeAttribute(inputId)}-label">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a4 4 0 0 1 4 4v6a4 4 0 0 1-4 4h-6l-6 4v-4.5A4 4 0 0 1 3 14V8a4 4 0 0 1 4-4Z"/><path d="M8 9h8m-8 4h5"/></svg>
+						<span class="sr-only"></span>
+					</summary>
+					<textarea data-teacher-comment="${escapeAttribute(criterion.id)}" aria-label="Kommentar: ${escapeAttribute(criterion.label)}" placeholder="Kommentar zum Kriterium" rows="2" maxlength="2000">${escapeHtml(comment)}</textarea>
+				</details>
 		</div>`;
 	}).join('');
 	elements.body.innerHTML = `
 		<section class="teacher-assessment">
-            <div id="teacher-participation"></div>
-			<p class="teacher-rating-hint">Bewertung von 1 bis 5: Regler anklicken oder ziehen. Kommentare kannst du bei Bedarf aufklappen.</p>
-			<div class="teacher-grid-heading"><span>Kriterium</span><span>Schüler</span><span>Lehrer</span><span>Differenz</span></div>
+			${teacherParticipation(participation)}
+			<div class="teacher-grid-heading"><span>Kriterium</span><span>Selbstbeurteilung</span><span>Deine Bewertung</span><span>Differenz</span><span class="sr-only">Kommentar</span></div>
 			${criteriaRows}
-			<div class="teacher-comments"><div><h3>Zusätzliche Qualität</h3><p>${escapeHtml(assessment.studentAdditionalQuality || 'Keine Angabe.')}</p></div><div><h3>Sonstige Bemerkungen</h3><p>${escapeHtml(assessment.studentComment || 'Keine Angabe.')}</p></div><label><h3>Kommentar Lehrer</h3><textarea id="teacher-comment" rows="5" maxlength="4000">${escapeHtml(draft?.comment ?? assessment.teacherComment ?? '')}</textarea></label></div>
-			<div class="teacher-grade-summary"><label for="teacher-grade">Note</label><input id="teacher-grade" type="text" inputmode="decimal" autocomplete="off" placeholder="1–6"><button type="button" class="btn-2" id="teacher-grade-reset">Vorschlag übernehmen</button><p id="teacher-grade-suggestion" aria-live="polite"></p><p>Alle Kriterien zählen gleich. Negative Kriterien werden umgekehrt gewertet. Der Durchschnitt von 1–5 wird linear auf die Notenskala 1–6 übertragen und auf eine Dezimalstelle gerundet.</p></div>
-            <div class="teacher-actions"><button class="btn-2${teacherIndex === 0 ? ' disabled' : ''}" id="teacher-previous-btn" ${teacherIndex===0 ? 'disabled' : ''}>Vorheriger</button><button class="btn-1" id="teacher-save-btn">Speichern</button><button class="btn-1" id="teacher-next-btn">Speichern & nächster</button></div>
+			<div class="teacher-comments">
+				<div ${assessment.studentAdditionalQuality ? '' : 'hidden'}><h3>Zusätzliche Qualität</h3><p>${escapeHtml(assessment.studentAdditionalQuality)}</p></div>
+				<div ${assessment.studentComment ? '' : 'hidden'}><h3>Sonstige Bemerkungen</h3><p>${escapeHtml(assessment.studentComment)}</p></div>
+				<label for="teacher-comment">Dein Gesamtkommentar</label>
+				<textarea id="teacher-comment" rows="3" maxlength="4000" placeholder="Optional">${escapeHtml(draft?.comment ?? assessment.teacherComment ?? '')}</textarea>
+			</div>
+			<div class="teacher-grade-summary">
+				<label for="teacher-grade">Note</label>
+				<input id="teacher-grade" type="text" inputmode="decimal" autocomplete="off" placeholder="1–6">
+				<p id="teacher-grade-suggestion" aria-live="polite"></p>
+				<button type="button" class="action-button action-inline" id="teacher-grade-reset">Vorschlag übernehmen</button>
+				<details><summary>Wie wird die Note berechnet?</summary><p>Alle Kriterien zählen gleich. Negative Kriterien werden umgekehrt gewertet. Der Durchschnitt von 1–5 wird linear auf die Notenskala 1–6 übertragen und auf eine Dezimalstelle gerundet.</p></details>
+			</div>
+			<div class="teacher-actions">
+				<button class="action-button action-secondary" id="teacher-previous-btn" ${teacherIndex === 0 ? 'disabled' : ''}>Vorheriger Schüler</button>
+				<button class="action-button action-secondary" id="teacher-save-btn">Speichern</button>
+				<button class="action-button action-primary" id="teacher-next-btn">Speichern &amp; ${teacherIndex + 1 < roundView.students.length ? 'weiter' : 'zur Übersicht'}</button>
+			</div>
 		</section>`;
- renderedTeacherKey=key;
- const gradeInput=document.getElementById('teacher-grade');
- gradeInput.dataset.manual=String(draft ? draft.manual : assessment.teacherGradeManual===true);
- gradeInput.value=draft?.grade ?? assessment.teacherGrade ?? '';
- gradeInput.addEventListener('input',()=>{gradeInput.dataset.manual='true';});
- document.getElementById('teacher-grade-reset').onclick=()=>{gradeInput.dataset.manual='false';updateGradeSuggestion();};
- const participation=(roundView.participation||[]).find(row=>row.studentId===student.sourceId);
- document.getElementById('teacher-participation').innerHTML=require('../src/studentDossierView').participationHtml(participation);
- updateGradeSuggestion();
+	renderedTeacherKey = key;
+	const gradeInput = document.getElementById('teacher-grade');
+	gradeInput.dataset.manual = String(draft ? draft.manual : assessment.teacherGradeManual === true);
+	gradeInput.value = draft?.grade ?? assessment.teacherGrade ?? '';
+	gradeInput.addEventListener('input', () => { gradeInput.dataset.manual = 'true'; });
+	document.getElementById('teacher-grade-reset').onclick = () => { gradeInput.dataset.manual = 'false'; updateGradeSuggestion(); };
+	const details = elements.body.querySelector('details#teacher-participation');
+	if (details) assessmentMotion.bindDisclosure(details);
+	elements.body.querySelectorAll('[data-teacher-comment]').forEach(field => {
+		updateCommentAction(field);
+		field.addEventListener('input', () => updateCommentAction(field));
+	});
+	updateGradeSuggestion();
 	elements.body.querySelectorAll('[data-teacher-criterion]').forEach(input => {
 		const rate = () => {input.dataset.rated = 'true'; updateDifferences();updateGradeSuggestion();};
 		input.addEventListener('input', rate);
@@ -627,12 +675,26 @@ function openTeacher(index) {
 	document.getElementById('teacher-next-btn').addEventListener('click', () => saveTeacher(true));
 }
 
-function updateGradeSuggestion(){
- const answers={};elements.body.querySelectorAll('[data-teacher-criterion]').forEach(input=>{answers[input.dataset.teacherCriterion]=input.dataset.rated==='true'?Number(input.value):null;});
- const grade=suggestedGrade(roundView.round.criteria,answers),input=document.getElementById('teacher-grade');
- document.getElementById('teacher-grade-suggestion').textContent=grade===null?'Vorschlag nach vollständiger Bewertung.':`Berechneter Vorschlag: ${grade.toFixed(1)}`;
- if(input.dataset.manual!=='true')input.value=grade===null?'':grade.toFixed(1);
+function updateGradeSuggestion() {
+	const answers = {};
+	const sliders = elements.body.querySelectorAll('[data-teacher-criterion]');
+	let completed = 0;
+	for (const slider of sliders) {
+		const rated = slider.dataset.rated === 'true';
+		answers[slider.dataset.teacherCriterion] = rated ? Number(slider.value) : null;
+		if (rated) completed++;
+	}
+	const progress = elements.header.querySelector('.teacher-progress progress');
+	progress.max = sliders.length;
+	progress.value = completed;
+	progress.previousElementSibling.textContent = `${completed} von ${sliders.length} bewertet`;
+	const grade = suggestedGrade(roundView.round.criteria, answers);
+	const input = document.getElementById('teacher-grade');
+	document.getElementById('teacher-grade-reset').disabled = grade === null;
+	document.getElementById('teacher-grade-suggestion').textContent = grade === null ? 'Vorschlag nach vollständiger Bewertung.' : `Berechneter Vorschlag: ${grade.toFixed(1)}`;
+	if (input.dataset.manual !== 'true') input.value = grade === null ? '' : grade.toFixed(1);
 }
+
 function formatCriterionValue(criterion, value) {
 	const numeric = Number(value);
 	if (!Number.isInteger(numeric) || numeric < 1 || numeric > 5) return '–';
@@ -649,8 +711,10 @@ function updateDifferences() {
 		const rated = input.dataset.rated === 'true';
 		const rating = input.closest('.teacher-rating');
 		rating.classList.toggle('is-rated', rated);
-		rating.querySelector('output').textContent = rated ? formatCriterionValue(criterion, input.value) : 'Noch nicht bewertet';
-		input.setAttribute('aria-valuetext', rated ? formatCriterionValue(criterion, input.value) : 'Noch nicht bewertet');
+		const label = rated ? formatCriterionValue(criterion, input.value) : '';
+		const output = rating.querySelector('output');
+		if (output.textContent !== label) output.textContent = label;
+		input.setAttribute('aria-valuetext', label || 'Noch nicht bewertet');
 		elements.body.querySelector(`[data-difference="${cssEscape(id)}"]`).innerText = self && rated ? signed(Number(input.value) - self) : '–';
 	});
 }

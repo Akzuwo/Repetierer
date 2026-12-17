@@ -4,14 +4,37 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
+const { AssessmentApiClient } = require('../../src/assessment/assessmentApiClient.js');
 const root = path.join(__dirname,'../..');
 const wrangler = path.join(root,'node_modules/wrangler/bin/wrangler.js');
 const BASE = '/app/services/repetierer/';
 
+test('Die Migrationen erhalten bestehende Klassenlinks, Antworten und deren Cursor', t => {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const apply = file => db.exec(fs.readFileSync(path.join(__dirname,'../migrations',file),'utf8'));
+  apply('0001_assessment.sql');
+  apply('0002_mail.sql');
+  db.exec(`
+    INSERT INTO teachers VALUES ('t','test','Test',9999999999999,NULL);
+    INSERT INTO rounds VALUES ('r','t','Klasse','[]',9999999999999,9999999999999,1,NULL,3);
+    INSERT INTO responses VALUES (7,'a','r','Test','test','test@example.org','b','{}','','Alt',1);
+  `);
+  const rows = () => db.prepare('SELECT seq,id,round_id,email,comment FROM responses').all();
+  const before = rows();
+  apply('0003_invitations.sql');
+  apply('0004_email_policy.sql');
+  assert.deepEqual(rows(),before);
+  assert.equal(db.prepare('SELECT sluz_only FROM rounds').get().sluz_only,0);
+  assert.equal(db.prepare('SELECT invitation_hash FROM responses').get().invitation_hash,null);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+});
+
 test('Worker und lokales D1 schützen persönliche Einladungen und SLUZ-Adressen', {timeout:120000}, async t => {
   fs.mkdirSync(path.join(root,'.cloudflare-test'),{recursive:true});
   const directory = fs.mkdtempSync(path.join(root,'.cloudflare-test','e2e-'));
-  const env = {...process.env, NODE_USE_SYSTEM_CA:'1', WRANGLER_SEND_METRICS:'false'};
+  const env = {...process.env, WRANGLER_SEND_METRICS:'false'};
   const token = 'rt_' + crypto.randomBytes(32).toString('base64url');
   const otherToken = 'rt_' + crypto.randomBytes(32).toString('base64url');
   const hash = x => crypto.createHash('sha256').update(x).digest('hex');
@@ -41,7 +64,9 @@ test('Worker und lokales D1 schützen persönliche Einladungen und SLUZ-Adressen
       ...(invite ? {'X-Repetierer-Invitation':invite} : {})},body:JSON.stringify(data)
   });
   const criteria = [{id:'a',label:'Test',scaleLabels:['1','2','3','4','5']}];
-  assert.equal((await request(teacherPath,'PUT',{title:'Test',criteria,maxResponses:3},token)).status,201);
+  const client = new AssessmentApiClient({apiUrl:origin+BASE+'api',teacherToken:token});
+  await client.createRound({externalRoundId:id,title:'Test',criteria},3);
+  assert.equal((await (await request('public/rounds/'+id)).json()).round.sluzOnly,true);
   const generate = () => crypto.randomBytes(32).toString('base64url');
   const [first,second] = [generate(),generate()];
   const register = (codes,bearer=token) => request(teacherPath+'/invitations','PUT',{hashes:codes.map(hash)},bearer);
@@ -55,6 +80,31 @@ test('Worker und lokales D1 schützen persönliche Einladungen und SLUZ-Adressen
   assert.equal(meta.round.title,'Test');
   assert.equal(meta.round.id,undefined);
   const payload = {answers:{a:4},browserToken:generate(),name:'Fremder Name',email:'anna@sluz.ch'};
+  // An older client sends no emailPolicy. Its class link and a personal
+  // invitation must both work after the same round is opened by a new client.
+  const legacyId = crypto.randomUUID();
+  const legacyPath = 'teacher/rounds/'+legacyId;
+  const legacyRound = {title:'Vor dem Update',criteria,maxResponses:3};
+  assert.equal((await request(legacyPath,'PUT',legacyRound,token)).status,201);
+  assert.equal((await request(legacyPath,'PUT',legacyRound,token)).status,200);
+  const publicPath = 'public/rounds/'+legacyId;
+  assert.equal((await (await request(publicPath)).json()).round.sluzOnly,false);
+  const oldAnswer = {...payload,email:'alt@example.org'};
+  assert.equal((await request(publicPath+'/responses','POST',oldAnswer)).status,201);
+  const legacyCode = generate();
+  await client.registerInvitations(legacyId,[hash(legacyCode)]);
+  assert.equal((await (await personal(legacyCode)).json()).round.sluzOnly,true);
+  assert.equal((await personal(legacyCode,oldAnswer)).status,400);
+  assert.equal((await personal(legacyCode,{...payload,browserToken:generate()})).status,201);
+  const page = await client.fetchResponses({externalRoundId:legacyId,criteria});
+  assert.deepEqual(page.invalidResponses,[]);
+  assert.deepEqual(page.responses.map(r=>r.email), ['alt@example.org','anna@sluz.ch']);
+  assert.equal(page.responses[0].invitationHash,undefined);
+  assert.equal(page.responses[1].invitationHash,hash(legacyCode));
+  await client.closeRound(legacyId);
+  await client.reopenRound(legacyId,new Date(Date.now()+86400000).toISOString().slice(0,10));
+  assert.equal((await request(publicPath+'/responses','POST',oldAnswer)).status,409);
+  await client.deleteRound(legacyId);
   for (const email of ['anna@example.org','anna@sluz.ch.example.org','anna@@sluz.ch','a..b@sluz.ch']) {
     assert.equal((await personal(first,{...payload,email})).status,400);
     assert.equal((await request('public/rounds/'+id+'/responses','POST',{...payload,email})).status,400);

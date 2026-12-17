@@ -14,7 +14,16 @@ if(process.argv.includes('--assessment-polish')) {
  const store=new AssessmentStore(path.join(app.getPath('userData'),'assessment.json')),workbook=path.join(app.getPath('userData'),'class.xlsx');
  const people=Array.from({length:28},(_,i)=>({id:i+6,name:`Schüler ${i+1} Beispiel`}));
  const round=store.createRound(workbook,'Demo A',people,{title:'Herbstsemester 2026'});
- const view=()=>{const {classRecord,round:current}=store.getRound(workbook,'Demo A',people,round.id);return {classRecord:presentClass(classRecord),round:current,students:classRecord.students,summary:summarizeRound(current,classRecord.students),invitation:null,assessmentConfigured:false,deliveryValidation:{valid:false,incomplete:people}};};
+ const participation=[
+  {studentId:people[0].id,visitedSessions:3,absentSessions:0,ratingCount:3,averagePoints:6,sessionsWithParticipation:2,participationRate:2/3},
+  {studentId:people[2].id,visitedSessions:0,absentSessions:3,ratingCount:0,averagePoints:null,sessionsWithParticipation:0,participationRate:null}
+ ];
+ store.applyResponses(workbook,'Demo A',people,round.id,[{
+  responseId:'self-1',name:people[0].name,email:'person1@example.org',lastSubmittedTime:'2026-10-09T08:00:00Z',
+  answers:Object.fromEntries(round.criteria.map((criterion,i)=>[criterion.id,[4,1,2,3,4,2,5][i]])),
+  additionalQuality:'Ich kann Zusammenhänge gut erklären.',comment:'Ich möchte öfter nachfragen.'
+ }]);
+ const view=()=>{const {classRecord,round:current}=store.getRound(workbook,'Demo A',people,round.id);return {classRecord:presentClass(classRecord),round:current,students:classRecord.students,participation,summary:summarizeRound(current,classRecord.students),invitation:null,assessmentConfigured:false,deliveryValidation:{valid:false,incomplete:people}};};
  ipcMain.handle('assessment:get-overview',()=>ok(presentClass(store.getClassContext(workbook,'Demo A',people))));
  ipcMain.handle('assessment:get-round',()=>ok(view()));
  ipcMain.handle('assessment:save-teacher',(_event,args)=>{try{store.saveTeacherAssessment(workbook,'Demo A',people,args.roundId,args.studentId,args.answers,args.comment,args.criterionComments);return ok(view());}catch(error){return {ok:false,error:{message:error.message}};}});

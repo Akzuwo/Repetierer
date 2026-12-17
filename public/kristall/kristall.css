@@ -341,8 +341,7 @@ body #content .session-class-list button { width: 100%; min-height: 62px; border
 body #content .session-class-list button::after { display: none; }
 body .session-source { border: 0; padding: 12px 0 0; margin-top: 0; }
 body #session-attendance-view .session-flow { margin-top: 20px; }
-body .attendance-instruction { margin: 20px 0 14px; max-width: 70ch; line-height: 1.55; }
-body #session-attendance-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-content: start; gap: 14px; overflow-y: auto; overflow-x: hidden; flex: 1 1 auto; min-height: 0; padding: 12px 4px 20px; margin-top: 10px; }
+body #session-attendance-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-content: start; gap: 14px; overflow-y: auto; overflow-x: hidden; flex: 1 1 auto; min-height: 0; max-height: none; padding: 12px 4px 20px; margin-top: 10px; }
 body #session-attendance-list .attendance-person { box-sizing: border-box; min-height: 62px; border: 0; border-radius: 50px; margin: 0; padding: 16px 20px; color: #fff; font-size: 16px; font-weight: 500; text-align: center; justify-content: center; overflow-wrap: anywhere; }
 html:not([data-renderer="webgl"]) body .attendance-person.is-absent { background: rgba(195,65,65,.2); outline-color: #ffaaaa60; }
 body .attendance-person.is-absent { color: #ffe7e7; }
@@ -357,7 +356,6 @@ body #class-list::-webkit-scrollbar, body #session-attendance-list::-webkit-scro
 @media(max-width:600px) {
  body #content .session-class-list > div, body #session-attendance-list, body :is(#participation-student-list,#homework-student-list) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
  body :is(#session-empty-view,#assessment-class-picker), body #session-attendance-view { padding: 18px 8px; }
- body .attendance-instruction { font-size: 13px; }
 }
 @media(max-width:400px) {
  body #content .session-class-list > div, body #session-attendance-list, body :is(#participation-student-list,#homework-student-list) { grid-template-columns: minmax(0,1fr); }
@@ -467,11 +465,6 @@ body #assessment-body :is(.assessment-metric,.teacher-criterion,.teacher-grid-he
 body #assessment-body .assessment-metric { padding: 12px 16px 12px 0; }
 body #assessment-body .assessment-metric strong { font-size: 22px; font-weight: 550; color: #e2fff0; }
 body #assessment-body .assessment-metric :is(span,small) { color: #d4e5df; }
-body #assessment-body .teacher-criterion-block { padding: 16px 0; border-bottom: 1px solid #ffffff24; }
-body #assessment-body .teacher-criterion { border: 0; border-radius: 0; padding: 0; gap: 16px; }
-body #assessment-body .teacher-criterion-comment { padding-top: 14px; }
-body #assessment-body :is(.teacher-criterion select,.teacher-comments textarea,.teacher-criterion-comment textarea) { min-width: 0; box-sizing: border-box; }
-body #assessment-body .teacher-actions { flex-wrap: wrap; gap: 12px; padding-top: 16px; }
 body #assessment-body .assessment-toolbar { flex-wrap: wrap; gap: 10px; }
 body #assessment-body .assessment-class-table {
   width: 100%;
@@ -578,40 +571,94 @@ body #excel-editor-save-btn { min-width: 140px; }
 body #excel-editor-discard { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 0; }
 body #excel-editor-discard p { flex: 1; min-width: 180px; margin: 0; color: #ffe0da; }
 
-/* Intentional five-step ratings; comments never open as a side effect. */
-body #assessment-body .teacher-grid-heading,
-body #assessment-body .teacher-criterion { grid-template-columns: minmax(130px,1.2fr) minmax(95px,.8fr) minmax(230px,1.8fr) 64px; gap: 20px; }
-body #assessment-body .teacher-grid-heading { padding: 12px 0; color: #c9ddd5; }
-body #assessment-body .teacher-rating-hint { margin: 0 0 16px; color: #d4e5df; font-size: 14px; line-height: 1.6; }
-body #assessment-body .teacher-criterion > strong { font-size: 16px; line-height: 1.5; }
-body .teacher-rating { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-body .teacher-rating output { min-height: 24px; color: #c9ddd5; font-size: 14px; line-height: 1.5; }
-body .teacher-rating.is-rated output { color: #e4fff0; }
-body .teacher-rating .range-control { width: 100%; }
-body .teacher-rating .range-control:has(input:focus-visible) { outline: 2px solid #d5fff0; outline-offset: 4px; }
-body .teacher-rating:not(.is-rated) .range-control { opacity: .58; }
-body #assessment-body .teacher-rating input[type="range"] { min-width: 0; min-height: 0; padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
-body .teacher-rating-ticks { display: flex; justify-content: space-between; padding: 0 15px; color: #c9ddd5; font-size: 12px; font-variant-numeric: tabular-nums; }
-body #assessment-body .teacher-criterion-comment { padding: 16px 0 0; }
-body .teacher-criterion-comment summary { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 36px; cursor: pointer; list-style: none; color: #e2ece8; font-size: 14px; transition: color .18s ease, text-shadow .18s ease; }
-body .teacher-criterion-comment summary::-webkit-details-marker { display: none; }
-body .teacher-criterion-comment summary > span { color: #c2d6cd; }
-body .teacher-criterion-comment summary::after { content: ''; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; rotate: 45deg; margin: -4px 4px 0 12px; transition: rotate .24s ease; }
-body .teacher-criterion-comment[open] summary::after { rotate: 225deg; margin-top: 4px; }
-body .teacher-criterion-comment summary:hover { color: #fff; text-shadow: 0 0 10px #ffffff80; }
-body .teacher-criterion-comment summary:focus-visible { outline: 2px solid #d5fff0; outline-offset: 4px; border-radius: 4px; }
-body .teacher-criterion-comment > label { display: block; padding-top: 12px; font-size: 13px; color: #d4e5df; }
-body #assessment-body .teacher-criterion-comment textarea { padding: 14px 16px; border-radius: 18px; margin-top: 8px; }
-@media(max-width:800px) {
- body #assessment-body .teacher-grid-heading { display: none; }
- body #assessment-body .teacher-criterion { grid-template-columns: minmax(0,1fr) 60px; gap: 14px 16px; }
- body #assessment-body .teacher-criterion > strong { grid-column: 1 / -1; }
- body #assessment-body .teacher-self { grid-column: 1 / -1; text-align: left; font-size: 14px; color: #d4e5df; }
- body .teacher-self::before { content: 'Selbstbeurteilung: '; }
- body .teacher-rating { grid-column: 1; }
- body .teacher-difference { grid-column: 2; font-size: 18px; }
- body .teacher-difference::before { content: 'Differenz'; display: block; font-size: 11px; color: #c9ddd5; font-weight: 400; margin-bottom: 6px; }
+/* The name and current progress stay in the fixed assessment header. */
+.teacher-progress { display: none; }
+body #assessment-view:has(.teacher-assessment) { gap: 0; }
+body #assessment-view:has(.teacher-assessment) .assessment-header {
+ display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+ gap: 6px 24px; padding-block: 4px 8px;
 }
+.assessment-header #assessment-back-btn { grid-column: 1 / -1; justify-self: start; }
+.teacher-position { margin-left: 8px; font-size: 15px; font-weight: 400; color: var(--text-muted); letter-spacing: normal; white-space: nowrap; }
+#assessment-view:has(.teacher-assessment) .teacher-progress {
+ display: grid; justify-items: end; gap: 6px; color: var(--text-muted); font-size: 13px;
+}
+.teacher-progress progress { appearance: none; height: 4px; width: 140px; border: 0; }
+.teacher-progress progress::-webkit-progress-bar { background: var(--border-soft); border-radius: 4px; }
+.teacher-progress progress::-webkit-progress-value { background: var(--accent); border-radius: 4px; }
+body #assessment-body .teacher-assessment { padding: 0; }
+.teacher-assessment, .teacher-position, .teacher-progress { font-variant-numeric: tabular-nums; }
+body #teacher-participation { margin: 0 0 12px; color: var(--text-muted); font-size: 14px; }
+body p#teacher-participation { padding-block: 8px; }
+body .teacher-assessment summary {
+ display: flex; align-items: center; cursor: pointer; list-style: none; border-radius: 4px;
+ -webkit-app-region: no-drag; transition: color .18s ease, text-shadow .18s ease;
+}
+body .teacher-assessment summary::-webkit-details-marker { display: none; }
+body .teacher-assessment summary:hover { color: #fff; text-shadow: 0 0 10px #ffffff60; }
+body #teacher-participation summary { min-height: 36px; width: fit-content; gap: 12px; }
+body #teacher-participation summary span:first-child { color: #fff; font-weight: 500; }
+body #teacher-participation summary span:last-child { order: 1; margin-left: 8px; white-space: pre-wrap; }
+body #teacher-participation summary::after, .teacher-grade-summary summary::after {
+ content: ''; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+ rotate: 45deg; margin: -4px 0 0; transition: rotate .2s ease;
+}
+body #teacher-participation[data-disclosure-open="true"] summary::after,
+.teacher-grade-summary details[open] summary::after { rotate: 225deg; margin-top: 4px; }
+body #teacher-participation .dossier-section { padding: 16px 0; margin: 0; }
+body #teacher-participation h3 { display: none; }
+body #teacher-participation .dossier-metrics { gap: 12px 24px; margin-bottom: 12px; }
+body #teacher-participation dd { font-size: 18px; margin-top: 2px; }
+body #teacher-participation p { font-size: 13px; max-width: none; }
+
+/* The five numbers sit directly over the native range, centred on the thumb stops. */
+body #assessment-body :is(.teacher-grid-heading,.teacher-criterion) {
+ grid-template-columns: minmax(0,1fr) 146px minmax(345px,1.12fr) 74px 36px;
+ gap: 0 18px; padding: 11px 0; border: 0; border-bottom: 1px solid var(--border-soft);
+}
+body #assessment-body .teacher-grid-heading { color: var(--text-muted); font-size: 13px; border-color: var(--border-accent-soft); }
+.teacher-grid-heading > span:nth-child(even) { text-align: center; }
+body #assessment-body .teacher-criterion > strong { font-size: 15px; line-height: 1.35; font-weight: 550; text-wrap: pretty; overflow-wrap: anywhere; }
+body .teacher-self, body .teacher-rating output { color: var(--text-muted); font-size: 14px; overflow-wrap: anywhere; }
+body .teacher-criterion .teacher-difference { font-size: 15px; font-weight: 550; }
+body .teacher-rating { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) 112px; gap: 14px; }
+body .teacher-rating.is-rated output { color: var(--accent-light); font-weight: 550; }
+body .teacher-rating :is(.range-control,.teacher-rating-ticks) { grid-area: 1 / 1; }
+body .teacher-rating .range-control:has(input:focus-visible),
+body .teacher-rating:not(.is-rated):has(input:focus-visible) .teacher-rating-ticks { outline: 2px solid var(--accent-light); outline-offset: 4px; }
+/* Leave the native hit area active without implying an initial score of three. */
+body .teacher-rating:not(.is-rated) .range-control { opacity: 0; }
+body .teacher-rating:not(.is-rated) .teacher-rating-ticks { background: var(--surface-control); box-shadow: inset 0 1px 1px #ffffff24; }
+body #assessment-body .teacher-rating input[type="range"] { min-width: 0; min-height: 0; padding: 0; margin: 0; border: 0; background: none; box-shadow: none; }
+body .teacher-rating-ticks {
+ display: flex; align-items: center; justify-content: space-between; height: 38px; padding-inline: 18px;
+ border-radius: 22px; font-size: 14px; pointer-events: none; z-index: 1;
+}
+body .teacher-rating-ticks span { display: grid; place-content: center; width: 0; font-weight: 500; }
+body .teacher-criterion-comment { display: contents; }
+body .teacher-criterion-comment summary { width: 36px; height: 36px; justify-content: center; color: var(--text-muted); }
+body .teacher-criterion-comment svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+body .teacher-criterion-comment summary.has-comment svg { fill: var(--accent-light); stroke: var(--accent-light); }
+body .teacher-criterion-comment summary.has-comment path + path { stroke: var(--surface-deep); }
+body .teacher-criterion-comment summary:hover svg, body .teacher-criterion-comment[open] svg { filter: drop-shadow(0 0 5px #ffffff90); color: #fff; }
+body .teacher-criterion-comment::details-content { grid-column: 1 / -1; }
+body #assessment-body .teacher-criterion-comment textarea, body #assessment-body #teacher-comment {
+ min-width: 0; box-sizing: border-box; padding: 12px 16px; border-radius: 16px; margin-top: 10px; font: inherit; line-height: 1.5;
+}
+body #assessment-body .teacher-comments { gap: 0 28px; margin: 0; }
+body #assessment-body .teacher-comments > div { padding: 22px 0 0; }
+body #assessment-body .teacher-comments h3 { margin-bottom: 6px; font-size: 15px; color: var(--text-muted); }
+body #assessment-body .teacher-comments p { color: #fff; overflow-wrap: anywhere; }
+body #assessment-body .teacher-comments label, body #assessment-body #teacher-comment { grid-column: 1 / -1; }
+body #assessment-body .teacher-comments label { background: none; padding: 24px 0 0; font-size: 17px; color: #fff; font-weight: 550; }
+body #assessment-body .teacher-grade-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 22px 0 16px; }
+body #assessment-body .teacher-grade-summary label { margin: 0; font-size: 17px; }
+body #assessment-body #teacher-grade { margin-right: 4px; text-align: center; font-size: 18px; }
+body .teacher-grade-summary details { flex-basis: 100%; color: var(--text-muted); font-size: 13px; }
+body .teacher-grade-summary summary { width: fit-content; min-height: 32px; gap: 10px; }
+body #teacher-grade-reset:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
+body #assessment-body .teacher-actions { gap: 12px; padding-top: 18px; border-top: 1px solid var(--border-soft); }
+body #teacher-previous-btn { margin-right: auto; }
 
 /* The frame stays attached while the drawer's contents change independently. */
 body #drawer-content { min-height: 0; flex: 0 0 auto; transform-origin: 0 24px; }

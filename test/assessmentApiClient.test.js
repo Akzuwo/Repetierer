@@ -21,6 +21,24 @@ test('ungültige Fristen und eine noch alte API liefern konkrete Hinweise statt 
 	}
 	const client=new AssessmentApiClient(config,{fetch:async()=>new Response(JSON.stringify({success:false,error:'not_found'}),{status:404})});
 	await assert.rejects(client.reopenRound('round','2026-12-01'),error=>error.code==='ASSESSMENT_API_UPDATE_REQUIRED');
+	await assert.rejects(client.registerInvitations('round',['a'.repeat(64)]),error=>error.code==='ASSESSMENT_API_UPDATE_REQUIRED');
+	const missing=new AssessmentApiClient(config,{fetch:async()=>Response.json({success:false,error:'round_not_found'},{status:404})});
+	await assert.rejects(missing.registerInvitations('round',['a'.repeat(64)]),error=>error.code==='ASSESSMENT_ROUND_NOT_FOUND');
+});
+
+test('Neue Runden und Cloudmail verlangen SLUZ, die Registrierung übermittelt nur die Hashes', async () => {
+	const calls = [];
+	const client = new AssessmentApiClient(config, {fetch:async (url,options) => {
+		calls.push({url,method:options.method,body:JSON.parse(options.body)});
+		return Response.json({success:true,registered:1});
+	}});
+	await client.createRound({externalRoundId:'round',title:'Test',criteria},1);
+	await client.sendMail({to:'test@sluz.ch',subject:'Test',text:'Test'},'fixture');
+	const hashes = ['a'.repeat(64)];
+	await client.registerInvitations('round',hashes);
+	assert.equal(calls[0].body.emailPolicy,'sluz');
+	assert.equal(calls[1].body.emailPolicy,'sluz');
+	assert.deepEqual(calls[2],{url:config.apiUrl+'/teacher/rounds/round/invitations',method:'PUT',body:{hashes}});
 });
 
 function validResponse(overrides = {}) {

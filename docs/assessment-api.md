@@ -34,6 +34,7 @@ Erstellen einer Runde (`PUT`), mit selbst erzeugter UUID als `:id`:
 ```json
 {
   "title": "Selbstbeurteilung",
+  "emailPolicy": "sluz",
   "criteria": [
     {"id":"beteiligung","label":"Beteiligung","scaleLabels":["Nie","Selten","Manchmal","Oft","Immer"]}
   ],
@@ -61,7 +62,9 @@ Abgabe (`POST /public/rounds/:id/responses`):
 
 Der Browsercode enthält nur Buchstaben, Ziffern, Unterstrich oder Bindestrich. `answers` enthält genau die Kriterien der Runde mit ganzzahligen Werten von 1 bis 5. Name höchstens 200 Zeichen, Mailadresse höchstens 254 Zeichen; optionale Texte jeweils höchstens 2000 Zeichen. Die Anfrage ist höchstens 32 KiB gross. Fremde Browser-Origins sind für Abgaben gesperrt; Lehrerzugriffe haben keine CORS-Freigabe.
 
-Die Adressen für Abgaben und Versand müssen auf `@sluz.ch` enden. Bei einer persönlichen Antwort enthält der Eintrag zusätzlich `invitationHash`. Nur der Repetierer ordnet ihn der gespeicherten Schüler-ID zu. Das externe Versandtool ergänzt die Adresse im Fragment des persönlichen Links.
+Die aktuelle App übermittelt bei der Rundenerstellung und beim Cloudversand `"emailPolicy":"sluz"`. Damit verlangt der Server eine einzelne Adresse mit `@sluz.ch`. Persönliche Links verlangen immer eine SLUZ-Adresse. Bei einer persönlichen Antwort enthält der Eintrag zusätzlich `invitationHash`. Nur der Repetierer ordnet ihn der gespeicherten Schüler-ID zu. Das externe Versandtool ergänzt die Adresse im Fragment des persönlichen Links.
+
+Bis einschliesslich 7.1.2 fehlt `emailPolicy`. Solche Anfragen behalten die bisherige Prüfung einer einzelnen Adresse. Bestehende Klassenlinks funktionieren ebenfalls mit der bisherigen Adressregel. Das Formular liest `round.sluzOnly` vom Server. Die Regel wird beim Erstellen festgelegt und bleibt bei Wiederholungen, persönlichen Einladungen und Wiederöffnen erhalten. Die aktuelle App synchronisiert auch ältere Klassenantworten mit anderen gültigen Adressen. Diese ersetzen keine SLUZ-Kontakte und werden für den Versand in der aktuellen App nicht freigeschaltet.
 
 Eine Lehrer-Antwortseite enthält je Eintrag `responseId`, `roundId`, `timestamp`, `name`, `email`, `answers`, `additionalQuality`, `comment`. Lokal bereits importierte `responseId`-Werte merken und nicht erneut als neue Antwort speichern.
 

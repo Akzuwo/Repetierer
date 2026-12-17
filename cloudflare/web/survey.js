@@ -45,6 +45,12 @@
         key = 'repetierer-round-' + Array.from(new Uint8Array(digest), b=>b.toString(16).padStart(2,'0')).join('');
       }
       ({round} = await api(''));
+      if (!personal && round.sluzOnly === false) {
+        email.maxLength = 254;
+        document.getElementById('email-label').textContent = 'E-Mail-Adresse';
+        document.getElementById('email-hint').textContent = 'Deine Lehrperson verwendet sie für deine persönliche Auswertung.';
+        messages.invalid_email = 'Bitte prüfe deine E-Mail-Adresse.';
+      }
       document.getElementById('round-title').textContent = round.title;
       if (round.closed) {notice(status,messages.round_closed); return;}
       let saved;
@@ -80,7 +86,8 @@
   retry.addEventListener('click',load);
   form.addEventListener('submit',async event=>{
     event.preventDefault();
-    email.setCustomValidity(isSluz(email.value) ? '' : messages.invalid_email);
+    const sluzOnly = personal || round.sluzOnly !== false;
+    email.setCustomValidity(sluzOnly && !isSluz(email.value) ? messages.invalid_email : '');
     if (!form.reportValidity() || submit.disabled) return;
     const data=new FormData(form);
     submit.disabled=true; submit.textContent='Wird abgegeben …'; notice(submitStatus,'');
